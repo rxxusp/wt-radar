@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 use wt_radar_proto::{
     now_unix_ms, CollisionEvent, CollisionTier, FileChange, HashedSymbol, LineRange, PolicyConfig,
-    Severity, WorktreeState,
+    Severity, SymbolKind, WorktreeState,
 };
 
 /// Hub-side four-tier cross-workstation collision matcher.
@@ -85,7 +85,9 @@ impl HubCollisionMatcher {
             .map(|c| (c.path_hash.as_str(), c))
             .collect();
 
-        // Index peer symbols across all files for cross-file Tier 3 signature/symbol matching.
+        // Index peer symbols across all files for cross-file Tier 3 semantic matching.
+        // Only definition symbols (`kind != SymbolKind::Import`) are indexed by `signature_hash`,
+        // because callers/references emit `SymbolKind::Import` with a shared `hash("ref")` signature.
         let mut peer_by_symbol_hash: HashMap<&str, Vec<(&FileChange, &HashedSymbol)>> =
             HashMap::new();
         let mut peer_by_sig_hash: HashMap<&str, Vec<(&FileChange, &HashedSymbol)>> = HashMap::new();
@@ -97,7 +99,7 @@ impl HubCollisionMatcher {
                         .or_default()
                         .push((p_change, p_sym));
                 }
-                if !p_sym.signature_hash.is_empty() {
+                if is_definition_symbol(p_sym) && !p_sym.signature_hash.is_empty() {
                     peer_by_sig_hash
                         .entry(p_sym.signature_hash.as_str())
                         .or_default()
@@ -174,17 +176,23 @@ impl HubCollisionMatcher {
             for l_sym in &l_change.symbols {
                 if !l_sym.symbol_hash.is_empty() {
                     if let Some(matches) = peer_by_symbol_hash.get(l_sym.symbol_hash.as_str()) {
-                        for (p_change, _) in matches {
-                            if p_change.path_hash != l_change.path_hash {
+                        for (p_change, p_sym) in matches {
+                            // Require at least one side to be a definition (def<->ref or def<->def);
+                            // two worktrees merely calling/importing the same symbol is not a conflict.
+                            if p_change.path_hash != l_change.path_hash
+                                && (is_definition_symbol(l_sym) || is_definition_symbol(p_sym))
+                            {
                                 cross_file_symbols.insert(l_sym.symbol_hash.clone());
                             }
                         }
                     }
                 }
-                if !l_sym.signature_hash.is_empty() {
+                if is_definition_symbol(l_sym) && !l_sym.signature_hash.is_empty() {
                     if let Some(matches) = peer_by_sig_hash.get(l_sym.signature_hash.as_str()) {
                         for (p_change, p_sym) in matches {
-                            if p_change.path_hash != l_change.path_hash && p_sym.kind == l_sym.kind
+                            if p_change.path_hash != l_change.path_hash
+                                && is_definition_symbol(p_sym)
+                                && p_sym.kind == l_sym.kind
                             {
                                 cross_file_symbols.insert(l_sym.symbol_hash.clone());
                             }
@@ -286,6 +294,10 @@ fn find_overlapping_ranges(
     ranges
 }
 
+fn is_definition_symbol(sym: &HashedSymbol) -> bool {
+    sym.kind != SymbolKind::Import
+}
+
 fn find_overlapping_symbols(
     local_symbols: &[HashedSymbol],
     peer_symbols: &[HashedSymbol],
@@ -293,11 +305,23 @@ fn find_overlapping_symbols(
     let mut matched = BTreeSet::new();
     for l in local_symbols {
         for p in peer_symbols {
+            let l_is_def = is_definition_symbol(l);
+            let p_is_def = is_definition_symbol(p);
+
+            // Ignore reference-to-reference (`SymbolKind::Import` <-> `SymbolKind::Import`) pairs
+            // so callers/imports sharing `signature_hash == hash("ref")` do not trigger false Tier 3 hits.
+            if !l_is_def && !p_is_def {
+                continue;
+            }
+
             let same_symbol = !l.symbol_hash.is_empty() && l.symbol_hash == p.symbol_hash;
-            let same_signature = !l.signature_hash.is_empty()
+            let both_defs = l_is_def && p_is_def;
+            let same_signature = both_defs
+                && !l.signature_hash.is_empty()
                 && l.signature_hash == p.signature_hash
                 && l.kind == p.kind;
-            let overlapping_span = l.range.overlaps(&p.range) && l.kind == p.kind;
+            let overlapping_span = both_defs && l.range.overlaps(&p.range) && l.kind == p.kind;
+
             if same_symbol || same_signature || overlapping_span {
                 if !l.symbol_hash.is_empty() {
                     matched.insert(l.symbol_hash.clone());
@@ -349,7 +373,7 @@ fn sort_collisions(events: &mut [CollisionEvent]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wt_radar_proto::{ChangeKind, SaltedHasher, SymbolKind};
+    use wt_radar_proto::{ChangeKind, SaltedHasher};
 
     fn make_worktree(
         repo_hash: &str,
@@ -583,5 +607,162 @@ mod tests {
         assert_eq!(collisions.len(), 1);
         assert_eq!(collisions[0].tier, CollisionTier::Tier3AstSemantic);
         assert_eq!(collisions[0].overlapping_symbol_hashes, vec![shared_sym]);
+    }
+
+    #[test]
+    fn import_callers_with_shared_ref_signature_do_not_false_positive_while_def_vs_caller_matches()
+    {
+        let h = SaltedHasher::from_salt("team-salt");
+        let repo = h.hash_repo("git@github.com:acme/app.git");
+        let ref_sig = h.hash_signature("ref");
+        let helper_a = h.hash_symbol("*", SymbolKind::Import, "helper_a");
+        let helper_b = h.hash_symbol("*", SymbolKind::Import, "helper_b");
+        let shared_fn = h.hash_symbol("*", SymbolKind::Import, "charge_card");
+
+        // 1. Cross-file: two Import callers with identical signature_hash ("ref") and
+        //    either different OR identical symbol_hash must NOT trigger Tier 3.
+        let caller_a = make_worktree(
+            &repo,
+            "wt-a",
+            "alice",
+            vec![FileChange {
+                path_hash: h.hash_path("src/caller_a.rs"),
+                local_path: None,
+                kind: ChangeKind::Modified,
+                hunks: vec![LineRange::new(10, 12)],
+                symbols: vec![
+                    HashedSymbol {
+                        symbol_hash: helper_a.clone(),
+                        kind: SymbolKind::Import,
+                        range: LineRange::new(10, 12),
+                        signature_hash: ref_sig.clone(),
+                        local_name: None,
+                    },
+                    HashedSymbol {
+                        symbol_hash: shared_fn.clone(),
+                        kind: SymbolKind::Import,
+                        range: LineRange::new(11, 11),
+                        signature_hash: ref_sig.clone(),
+                        local_name: None,
+                    },
+                ],
+                is_critical_asset: false,
+                critical_rule_id: None,
+                modified_at_ms: 1,
+            }],
+        );
+        let caller_b = make_worktree(
+            &repo,
+            "wt-b",
+            "bob",
+            vec![FileChange {
+                path_hash: h.hash_path("src/caller_b.rs"),
+                local_path: None,
+                kind: ChangeKind::Modified,
+                hunks: vec![LineRange::new(50, 52)],
+                symbols: vec![
+                    HashedSymbol {
+                        symbol_hash: helper_b.clone(),
+                        kind: SymbolKind::Import,
+                        range: LineRange::new(50, 52),
+                        signature_hash: ref_sig.clone(),
+                        local_name: None,
+                    },
+                    HashedSymbol {
+                        symbol_hash: shared_fn.clone(),
+                        kind: SymbolKind::Import,
+                        range: LineRange::new(51, 51),
+                        signature_hash: ref_sig.clone(),
+                        local_name: None,
+                    },
+                ],
+                is_critical_asset: false,
+                critical_rule_id: None,
+                modified_at_ms: 2,
+            }],
+        );
+        assert!(
+            HubCollisionMatcher::default()
+                .detect(&caller_a, &[caller_b])
+                .is_empty(),
+            "two Import callers must not produce cross-file Tier 3 collisions"
+        );
+
+        // 2. Same-file: two distant Import callers sharing signature_hash ("ref") must stay
+        //    Tier 1 (path only), NOT escalate to Tier 3.
+        let same_path = h.hash_path("src/shared.rs");
+        let same_file_a = make_worktree(
+            &repo,
+            "wt-a",
+            "alice",
+            vec![FileChange {
+                path_hash: same_path.clone(),
+                local_path: None,
+                kind: ChangeKind::Modified,
+                hunks: vec![LineRange::new(1, 3)],
+                symbols: vec![HashedSymbol {
+                    symbol_hash: helper_a,
+                    kind: SymbolKind::Import,
+                    range: LineRange::new(1, 3),
+                    signature_hash: ref_sig.clone(),
+                    local_name: None,
+                }],
+                is_critical_asset: false,
+                critical_rule_id: None,
+                modified_at_ms: 1,
+            }],
+        );
+        let same_file_b = make_worktree(
+            &repo,
+            "wt-b",
+            "bob",
+            vec![FileChange {
+                path_hash: same_path,
+                local_path: None,
+                kind: ChangeKind::Modified,
+                hunks: vec![LineRange::new(80, 82)],
+                symbols: vec![HashedSymbol {
+                    symbol_hash: helper_b,
+                    kind: SymbolKind::Import,
+                    range: LineRange::new(80, 82),
+                    signature_hash: ref_sig.clone(),
+                    local_name: None,
+                }],
+                is_critical_asset: false,
+                critical_rule_id: None,
+                modified_at_ms: 2,
+            }],
+        );
+        let same_file_hits = HubCollisionMatcher::default().detect(&same_file_a, &[same_file_b]);
+        assert_eq!(same_file_hits.len(), 1);
+        assert_eq!(same_file_hits[0].tier, CollisionTier::Tier1Path);
+
+        // 3. Cross-file: a Function definition vs an Import caller with matching symbol_hash
+        //    MUST trigger a Tier 3 semantic collision.
+        let def_wt = make_worktree(
+            &repo,
+            "wt-def",
+            "alice",
+            vec![FileChange {
+                path_hash: h.hash_path("src/payments.rs"),
+                local_path: None,
+                kind: ChangeKind::Modified,
+                hunks: vec![LineRange::new(20, 40)],
+                symbols: vec![HashedSymbol {
+                    symbol_hash: shared_fn.clone(),
+                    kind: SymbolKind::Function,
+                    range: LineRange::new(20, 40),
+                    signature_hash: h.hash_signature("fn charge_card(cents: u64, currency: &str)"),
+                    local_name: None,
+                }],
+                is_critical_asset: false,
+                critical_rule_id: None,
+                modified_at_ms: 1,
+            }],
+        );
+        let def_vs_caller = HubCollisionMatcher::default().detect(&def_wt, &[caller_a]);
+        assert_eq!(def_vs_caller.len(), 1);
+        assert_eq!(def_vs_caller[0].tier, CollisionTier::Tier3AstSemantic);
+        assert_eq!(def_vs_caller[0].overlapping_symbol_hashes, vec![shared_fn]);
     }
 }
