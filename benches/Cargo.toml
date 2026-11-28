@@ -7,7 +7,25 @@ rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish = false
-description = "Performance benchmarks for wt-radar"
+description = "100k-file monorepo performance & resource-budget benchmark suite for wt-radar"
+
+[[bin]]
+name = "wt-radar-bench"
+path = "src/main.rs"
+
+[[bench]]
+name = "collision_bench"
+harness = false
 
 [dependencies]
+wt-radar-proto = { workspace = true }
 wt-radar-core = { workspace = true }
+anyhow = { workspace = true }
+blake3 = { workspace = true }
+clap = { workspace = true }
+globset = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }

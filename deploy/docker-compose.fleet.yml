@@ -1,0 +1,175 @@
+# wt-radar Enterprise Fleet Local Demo Stack (50-1000+ developers)
+# Components: wt-radar-hub + PostgreSQL 16 + Valkey 8 + NATS 2 + Prometheus + Grafana
+#
+# Quick start:
+#   docker compose -f deploy/docker-compose.fleet.yml up -d
+#   Hub gRPC:      localhost:50051
+#   Hub Metrics:   http://localhost:9090/metrics  (/healthz, /readyz, /api/v1/cluster)
+#   NATS Monitor:  http://localhost:8222
+#   Prometheus:    http://localhost:9091
+#   Grafana:       http://localhost:3000
+
+name: wt-radar-fleet
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: wt-radar-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-wt_radar}"
+      POSTGRES_USER: "${POSTGRES_USER:-wt_radar}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-wt_radar_dev_change_me}"
+    ports:
+      - "${WT_RADAR_PG_PORT:-5432}:5432"
+    volumes:
+      - wt_radar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wt_radar} -d ${POSTGRES_DB:-wt_radar}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - wt-radar-fleet-net
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: wt-radar-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "60", "1", "--loglevel", "warning"]
+    ports:
+      - "${WT_RADAR_VALKEY_PORT:-6379}:6379"
+    volumes:
+      - wt_radar_valkey:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - wt-radar-fleet-net
+
+  nats:
+    image: nats:2-alpine
+    container_name: wt-radar-nats
+    restart: unless-stopped
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "${WT_RADAR_NATS_PORT:-4222}:4222"
+      - "${WT_RADAR_NATS_MONITOR_PORT:-8222}:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - wt-radar-fleet-net
+
+  wt-radar-hub:
+    image: ghcr.io/wt-radar/wt-radar-hub:1.0.0
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile.hub
+    container_name: wt-radar-hub-fleet
+    restart: unless-stopped
+    command:
+      - "--mode"
+      - "fleet"
+      - "--grpc-addr"
+      - "0.0.0.0:50051"
+      - "--http-addr"
+      - "0.0.0.0:9090"
+      - "--storage"
+      - "${WT_RADAR_HUB_STORAGE:-postgres}"
+      - "--pubsub"
+      - "${WT_RADAR_HUB_PUBSUB:-nats}"
+      - "--lease-ttl-secs"
+      - "60"
+      - "--reaper-interval-secs"
+      - "5"
+      - "--auth-mode"
+      - "${WT_RADAR_HUB_AUTH_MODE:-none}"
+      - "--log-format"
+      - "json"
+    environment:
+      WT_RADAR_HUB_GRPC_ADDR: "0.0.0.0:50051"
+      WT_RADAR_HUB_HTTP_ADDR: "0.0.0.0:9090"
+      WT_RADAR_HUB_MODE: "fleet"
+      WT_RADAR_HUB_STORAGE: "${WT_RADAR_HUB_STORAGE:-postgres}"
+      WT_RADAR_HUB_DATABASE_URL: "postgres://${POSTGRES_USER:-wt_radar}:${POSTGRES_PASSWORD:-wt_radar_dev_change_me}@postgres:5432/${POSTGRES_DB:-wt_radar}"
+      WT_RADAR_HUB_PUBSUB: "${WT_RADAR_HUB_PUBSUB:-nats}"
+      WT_RADAR_HUB_REDIS_URL: "redis://valkey:6379"
+      WT_RADAR_HUB_NATS_URL: "nats://nats:4222"
+      WT_RADAR_HUB_LEASE_TTL_SECS: "${WT_RADAR_HUB_LEASE_TTL_SECS:-60}"
+      WT_RADAR_HUB_REAPER_INTERVAL_SECS: "${WT_RADAR_HUB_REAPER_INTERVAL_SECS:-5}"
+      WT_RADAR_HUB_AUTH_MODE: "${WT_RADAR_HUB_AUTH_MODE:-none}"
+      WT_RADAR_HUB_LOG_FORMAT: "json"
+      RUST_LOG: "${RUST_LOG:-info,wt_radar_hub=info}"
+    ports:
+      - "${WT_RADAR_GRPC_PORT:-50051}:50051"
+      - "${WT_RADAR_HTTP_PORT:-9090}:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,uid=65532,gid=65532
+    networks:
+      - wt-radar-fleet-net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: wt-radar-fleet-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "${WT_RADAR_PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - wt_radar_fleet_prometheus:/prometheus
+    depends_on:
+      - wt-radar-hub
+    networks:
+      - wt-radar-fleet-net
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: wt-radar-fleet-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/var/lib/grafana/dashboards/wt-radar-hub.json"
+    ports:
+      - "${WT_RADAR_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - wt_radar_fleet_grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - wt-radar-fleet-net
+
+volumes:
+  wt_radar_pgdata:
+  wt_radar_valkey:
+  wt_radar_fleet_prometheus:
+  wt_radar_fleet_grafana:
+
+networks:
+  wt-radar-fleet-net:
+    driver: bridge

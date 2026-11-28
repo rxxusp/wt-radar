@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage distroless build for wt-radar-hub (Zero-Code Coordination Hub)
+# Build from repository root:
+#   docker build -f deploy/docker/Dockerfile.hub -t ghcr.io/wt-radar/wt-radar-hub:1.0.0 .
+
+ARG RUST_VERSION=1.85
+ARG DISTROLESS_TAG=nonroot
+
+FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-bookworm AS builder
+
+WORKDIR /src
+
+# Install protobuf compiler and native build prerequisites for bundled SQLite / TLS
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    protobuf-compiler \
+    pkg-config \
+    libssl-dev \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace manifests first for dependency layer caching
+COPY Cargo.toml Cargo.lock ./
+COPY crates/wt-radar-proto/Cargo.toml crates/wt-radar-proto/Cargo.toml
+COPY crates/wt-radar-core/Cargo.toml crates/wt-radar-core/Cargo.toml
+COPY crates/wt-radar-cli/Cargo.toml crates/wt-radar-cli/Cargo.toml
+COPY crates/wt-radar-hub/Cargo.toml crates/wt-radar-hub/Cargo.toml
+COPY benches/Cargo.toml benches/Cargo.toml
+
+# Copy full workspace sources
+COPY crates ./crates
+COPY benches ./benches
+COPY .wtradar.toml ./.wtradar.toml
+
+# Build release binary for wt-radar-hub
+RUN cargo build --release --locked -p wt-radar-hub --bin wt-radar-hub \
+    && strip /src/target/release/wt-radar-hub \
+    && mkdir -p /var/lib/wt-radar /tmp/wt-radar-tmp \
+    && chown -R 65532:65532 /var/lib/wt-radar /tmp/wt-radar-tmp
+
+# Minimal distroless runtime image (non-root UID 65532, zero shell, minimal CVE surface)
+FROM gcr.io/distroless/cc-debian12:${DISTROLESS_TAG} AS runtime
+
+LABEL org.opencontainers.image.title="wt-radar-hub" \
+      org.opencontainers.image.description="Zero-code real-time Git worktree collision coordination hub" \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+      org.opencontainers.image.source="https://github.com/wt-radar/wt-radar" \
+      org.opencontainers.image.documentation="https://github.com/wt-radar/wt-radar/blob/main/docs/deployment.md" \
+      org.opencontainers.image.vendor="wt-radar"
+
+COPY --from=builder /src/target/release/wt-radar-hub /usr/local/bin/wt-radar-hub
+COPY --from=builder --chown=65532:65532 /var/lib/wt-radar /var/lib/wt-radar
+COPY --from=builder --chown=65532:65532 /tmp/wt-radar-tmp /tmp
+
+# Non-root distroless user
+USER 65532:65532
+
+WORKDIR /var/lib/wt-radar
+
+ENV WT_RADAR_HUB_GRPC_ADDR="0.0.0.0:50051" \
+    WT_RADAR_HUB_HTTP_ADDR="0.0.0.0:9090" \
+    WT_RADAR_HUB_LOG_FORMAT="json" \
+    RUST_LOG="info,wt_radar_hub=info"
+
+# 50051: gRPC HubSyncService | 9090: HTTP /metrics, /healthz, /readyz, /api/v1/cluster
+EXPOSE 50051 9090
+
+ENTRYPOINT ["/usr/local/bin/wt-radar-hub"]
