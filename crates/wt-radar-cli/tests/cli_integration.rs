@@ -8,6 +8,7 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
+#[cfg(unix)]
 use std::time::Duration;
 
 use clap::Parser;
@@ -23,6 +24,7 @@ use tonic::{Request, Response, Status, Streaming};
 use wt_radar_cli::cli::{Cli, CliSeverity, Command, McpTransport, OutputFormat, PromptFormat};
 use wt_radar_cli::engine::{EngineBackend, LocalFallbackEngine, ScanSnapshot};
 use wt_radar_cli::hub_client::{HubClient, HubClientConfig};
+#[cfg(unix)]
 use wt_radar_cli::ipc_server::{DaemonState, IpcClient, IpcServer};
 use wt_radar_cli::mcp::{
     build_http_router, AgentAction, CheckCollisionParams, McpServerState, WtRadarMcpServer,
@@ -34,10 +36,11 @@ use wt_radar_cli::output::{
 use wt_radar_cli::tui::{render_app, ActivePane, TuiAction, TuiState};
 use wt_radar_proto::pb::hub_sync_service_server::{HubSyncService, HubSyncServiceServer};
 use wt_radar_proto::{
-    now_unix_ms, pb, ChangeKind, CollisionEvent, CollisionTier, FileChange, HashedSymbol,
-    HubAuthConfig, HubPolicy, IpcEvent, IpcResponse, LineRange, PolicyConfig, SaltedHasher,
-    Severity, SymbolKind, WorktreeState, PROTOCOL_VERSION,
+    now_unix_ms, pb, ChangeKind, CollisionEvent, FileChange, HashedSymbol, HubAuthConfig,
+    HubPolicy, LineRange, PolicyConfig, SaltedHasher, Severity, SymbolKind, WorktreeState,
 };
+#[cfg(unix)]
+use wt_radar_proto::{CollisionTier, IpcEvent, IpcResponse, PROTOCOL_VERSION};
 
 fn build_fixture_engine() -> (TempDir, Arc<LocalFallbackEngine>) {
     let dir = TempDir::new().expect("tempdir");
