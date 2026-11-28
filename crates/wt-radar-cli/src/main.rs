@@ -110,16 +110,16 @@ async fn cmd_status(args: StatusArgs) -> Result<ExitCode> {
             _ => engine.scan_once()?,
         }
     } else {
-        let remote_peers = match HubClientConfig::from_policy(&engine.policy().hub, args.hub.as_deref())
-        {
-            Some(cfg) => {
-                let hub = HubClient::new(cfg);
-                hub.get_cluster_state(engine.repo_hash())
-                    .await
-                    .unwrap_or_default()
-            }
-            None => Vec::new(),
-        };
+        let remote_peers =
+            match HubClientConfig::from_policy(&engine.policy().hub, args.hub.as_deref()) {
+                Some(cfg) => {
+                    let hub = HubClient::new(cfg);
+                    hub.get_cluster_state(engine.repo_hash())
+                        .await
+                        .unwrap_or_default()
+                }
+                None => Vec::new(),
+            };
         engine.scan_with_remote(&remote_peers)?
     };
 
@@ -159,10 +159,7 @@ async fn cmd_check(args: CheckArgs) -> Result<ExitCode> {
         }) => (collisions, is_critical_asset, path_hash),
         _ => {
             let collisions = engine.check_file(&args.file, &[])?;
-            let is_critical = engine
-                .policy()
-                .matches_critical_asset(&file_str)
-                .is_some();
+            let is_critical = engine.policy().matches_critical_asset(&file_str).is_some();
             let hash = engine.hasher().hash_path(&file_str);
             (collisions, is_critical, hash)
         }

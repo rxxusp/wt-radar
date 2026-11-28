@@ -139,7 +139,10 @@ pub fn init_tracing(
                 ]))
                 .build();
             let tracer = provider.tracer("wt-radar-hub");
-            (Some(tracing_opentelemetry::layer().with_tracer(tracer)), Some(provider))
+            (
+                Some(tracing_opentelemetry::layer().with_tracer(tracer)),
+                Some(provider),
+            )
         }
         None => (None, None),
     };

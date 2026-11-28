@@ -119,7 +119,11 @@ impl StateStore for RedisStateStore {
         Ok(now_unix_ms().saturating_add(ttl.saturating_mul(1_000)))
     }
 
-    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str) -> Result<bool, StoreError> {
+    async fn remove_worktree(
+        &self,
+        repo_hash: &str,
+        worktree_id: &str,
+    ) -> Result<bool, StoreError> {
         let key = lease_key(repo_hash, worktree_id);
         let repo_set = repo_worktrees_key(repo_hash);
         let mut conn = self.conn.clone();

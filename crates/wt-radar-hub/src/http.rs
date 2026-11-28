@@ -130,12 +130,7 @@ async fn cluster_summary_handler(State(state): State<HttpAppState>) -> impl Into
         .into_iter()
         .collect();
 
-    let recent_collision_count = state
-        .hub
-        .audit
-        .recent_collision_count()
-        .await
-        .unwrap_or(0);
+    let recent_collision_count = state.hub.audit.recent_collision_count().await.unwrap_or(0);
 
     let summary = ClusterSummaryResponse {
         version: env!("CARGO_PKG_VERSION"),

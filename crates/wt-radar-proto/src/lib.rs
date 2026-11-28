@@ -13,6 +13,7 @@ pub mod policy;
 pub mod traits;
 
 /// Generated protobuf messages and tonic gRPC service/client definitions (`wt_radar.v1`).
+#[allow(clippy::result_large_err)]
 pub mod pb {
     tonic::include_proto!("wt_radar.v1");
 }

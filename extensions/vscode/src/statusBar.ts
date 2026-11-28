@@ -64,7 +64,7 @@ export class WtRadarStatusBar implements vscode.Disposable {
         ],
         {
           title: 'wt-radar — Daemon Offline',
-          placeHolder: 'Start `wt-radar daemon` or choose an action',
+          placeHolder: 'Start `wt-radar watch` or choose an action',
         },
       );
       if (picked?.action === 'reconnect') {

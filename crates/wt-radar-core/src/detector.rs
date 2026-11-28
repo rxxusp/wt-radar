@@ -116,9 +116,8 @@ fn evaluate_same_file(
     let matched_rule = local_path
         .as_deref()
         .and_then(|p| policy.matches_critical_asset(p));
-    let is_critical = local_change.is_critical_asset
-        || peer_change.is_critical_asset
-        || matched_rule.is_some();
+    let is_critical =
+        local_change.is_critical_asset || peer_change.is_critical_asset || matched_rule.is_some();
     let rule_id = matched_rule
         .as_ref()
         .map(|r| r.id.clone())
@@ -217,10 +216,8 @@ fn collect_overlapping_ranges(
                     ranges.push(inter);
                 }
             } else if a.overlaps_with_proximity(b, proximity_lines) {
-                let merged = LineRange::new(
-                    a.start_line.min(b.start_line),
-                    a.end_line.max(b.end_line),
-                );
+                let merged =
+                    LineRange::new(a.start_line.min(b.start_line), a.end_line.max(b.end_line));
                 if !ranges.contains(&merged) {
                     ranges.push(merged);
                 }
@@ -248,7 +245,11 @@ fn collect_same_file_symbol_overlaps(
         .map(|s| (s.symbol_hash.as_str(), s))
         .collect();
 
-    for lsym in local_change.symbols.iter().filter(|s| is_definition_symbol(s)) {
+    for lsym in local_change
+        .symbols
+        .iter()
+        .filter(|s| is_definition_symbol(s))
+    {
         if let Some(psym) = peer_defs.get(lsym.symbol_hash.as_str()) {
             hashes.insert(lsym.symbol_hash.clone());
             if let Some(name) = lsym.local_name.as_deref().or(psym.local_name.as_deref()) {
@@ -258,7 +259,11 @@ fn collect_same_file_symbol_overlaps(
     }
 
     // Also detect when one worktree's edited hunk falls inside a definition symbol modified by the other.
-    for psym in peer_change.symbols.iter().filter(|s| is_definition_symbol(s)) {
+    for psym in peer_change
+        .symbols
+        .iter()
+        .filter(|s| is_definition_symbol(s))
+    {
         if local_change.hunks.iter().any(|h| h.overlaps(&psym.range)) {
             hashes.insert(psym.symbol_hash.clone());
             if let Some(name) = psym.local_name.as_deref() {
@@ -266,7 +271,11 @@ fn collect_same_file_symbol_overlaps(
             }
         }
     }
-    for lsym in local_change.symbols.iter().filter(|s| is_definition_symbol(s)) {
+    for lsym in local_change
+        .symbols
+        .iter()
+        .filter(|s| is_definition_symbol(s))
+    {
         if peer_change.hunks.iter().any(|h| h.overlaps(&lsym.range)) {
             hashes.insert(lsym.symbol_hash.clone());
             if let Some(name) = lsym.local_name.as_deref() {
@@ -335,8 +344,12 @@ fn detect_cross_file_ast(
                                 ..CrossFileMatch::default()
                             });
                         entry.symbol_hashes.insert(lsym.symbol_hash.clone());
-                        if let Some(name) = lsym.local_name.as_deref().or(psym.local_name.as_deref()) {
-                            entry.symbol_names.insert(strip_symbol_prefix(name).to_string());
+                        if let Some(name) =
+                            lsym.local_name.as_deref().or(psym.local_name.as_deref())
+                        {
+                            entry
+                                .symbol_names
+                                .insert(strip_symbol_prefix(name).to_string());
                         }
                         if !entry.ranges.contains(&lsym.range) {
                             entry.ranges.push(lsym.range);
@@ -357,8 +370,12 @@ fn detect_cross_file_ast(
                                 ..CrossFileMatch::default()
                             });
                         entry.symbol_hashes.insert(lsym.symbol_hash.clone());
-                        if let Some(name) = psym.local_name.as_deref().or(lsym.local_name.as_deref()) {
-                            entry.symbol_names.insert(strip_symbol_prefix(name).to_string());
+                        if let Some(name) =
+                            psym.local_name.as_deref().or(lsym.local_name.as_deref())
+                        {
+                            entry
+                                .symbol_names
+                                .insert(strip_symbol_prefix(name).to_string());
                         }
                         if !entry.ranges.contains(&lsym.range) {
                             entry.ranges.push(lsym.range);
@@ -384,7 +401,11 @@ fn detect_cross_file_ast(
             let sym_desc = if matched.symbol_names.is_empty() {
                 format!("{} symbol(s)", matched.symbol_hashes.len())
             } else {
-                matched.symbol_names.into_iter().collect::<Vec<_>>().join(", ")
+                matched
+                    .symbol_names
+                    .into_iter()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             };
 
             let composite_key = format!("{}:{}", lchange.path_hash, peer_path_hash);
@@ -574,8 +595,16 @@ mod tests {
             modified_at_ms: 1_000,
         };
 
-        let local = mk_wt("wt-a", &repo_hash, vec![t1_local, t2_local, t3_local, t4_local.clone()]);
-        let peer = mk_wt("wt-b", &repo_hash, vec![t1_peer, t2_peer, t3_peer, t4_local]);
+        let local = mk_wt(
+            "wt-a",
+            &repo_hash,
+            vec![t1_local, t2_local, t3_local, t4_local.clone()],
+        );
+        let peer = mk_wt(
+            "wt-b",
+            &repo_hash,
+            vec![t1_peer, t2_peer, t3_peer, t4_local],
+        );
 
         let events = detector.detect(&local, &[peer], &policy);
         assert_eq!(events.len(), 4);
@@ -585,8 +614,12 @@ mod tests {
         assert_eq!(events[0].severity, Severity::Block);
         assert_eq!(events[0].rule_id.as_deref(), Some("builtin:lockfile:cargo"));
 
-        assert!(events.iter().any(|e| e.tier == CollisionTier::Tier3AstSemantic && e.severity == Severity::Warn));
-        assert!(events.iter().any(|e| e.tier == CollisionTier::Tier2Hunk && e.severity == Severity::Warn && e.overlapping_ranges == vec![LineRange::new(18, 20)]));
+        assert!(events
+            .iter()
+            .any(|e| e.tier == CollisionTier::Tier3AstSemantic && e.severity == Severity::Warn));
+        assert!(events.iter().any(|e| e.tier == CollisionTier::Tier2Hunk
+            && e.severity == Severity::Warn
+            && e.overlapping_ranges == vec![LineRange::new(18, 20)]));
         assert_eq!(events[3].tier, CollisionTier::Tier1Path);
         assert_eq!(events[3].severity, Severity::Info);
     }
@@ -607,7 +640,14 @@ mod tests {
             local_path: Some("src/a.rs".into()),
             kind: ChangeKind::Modified,
             hunks: vec![LineRange::new(1, 1)],
-            symbols: analyzer.extract_symbols("src/a.rs", src_a, None, &[LineRange::new(1, 1)], &policy.ast, &hasher),
+            symbols: analyzer.extract_symbols(
+                "src/a.rs",
+                src_a,
+                None,
+                &[LineRange::new(1, 1)],
+                &policy.ast,
+                &hasher,
+            ),
             is_critical_asset: false,
             critical_rule_id: None,
             modified_at_ms: 1_000,
@@ -617,7 +657,14 @@ mod tests {
             local_path: Some("src/b.rs".into()),
             kind: ChangeKind::Modified,
             hunks: vec![LineRange::new(1, 1)],
-            symbols: analyzer.extract_symbols("src/b.rs", src_b, None, &[LineRange::new(1, 1)], &policy.ast, &hasher),
+            symbols: analyzer.extract_symbols(
+                "src/b.rs",
+                src_b,
+                None,
+                &[LineRange::new(1, 1)],
+                &policy.ast,
+                &hasher,
+            ),
             is_critical_asset: false,
             critical_rule_id: None,
             modified_at_ms: 1_000,
@@ -628,6 +675,9 @@ mod tests {
             &[mk_wt("wt-b", &repo_hash, vec![c_b])],
             &policy,
         );
-        assert!(events.is_empty(), "two callers must not trigger a semantic collision: {events:?}");
+        assert!(
+            events.is_empty(),
+            "two callers must not trigger a semantic collision: {events:?}"
+        );
     }
 }

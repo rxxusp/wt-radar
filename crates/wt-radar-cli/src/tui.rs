@@ -134,10 +134,7 @@ impl TuiState {
             }
             KeyCode::Char('f') => {
                 self.cycle_filter();
-                let filter_str = self
-                    .severity_filter
-                    .map(severity_label)
-                    .unwrap_or("ALL");
+                let filter_str = self.severity_filter.map(severity_label).unwrap_or("ALL");
                 self.status_message = format!("Filter: {filter_str}");
                 TuiAction::None
             }
@@ -263,8 +260,8 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
         )),
     ]);
 
-    let header = Paragraph::new(line)
-        .block(Block::default().borders(Borders::ALL).title("Radar Status"));
+    let header =
+        Paragraph::new(line).block(Block::default().borders(Borders::ALL).title("Radar Status"));
     frame.render_widget(header, area);
 }
 
@@ -302,7 +299,10 @@ fn render_worktrees_pane(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
                     None => wt.developer_id.clone(),
                 };
                 ListItem::new(Line::from(vec![
-                    Span::styled(&wt.worktree_id, Style::default().add_modifier(Modifier::BOLD)),
+                    Span::styled(
+                        &wt.worktree_id,
+                        Style::default().add_modifier(Modifier::BOLD),
+                    ),
                     Span::raw(format!(" [{branch}] · {actor} · {} chg", wt.changes.len())),
                 ]))
             })
@@ -395,10 +395,7 @@ fn render_collisions_pane(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
 
 fn render_detail_inspector(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
     let lines = if let Some(c) = state.selected_collision() {
-        let file = c
-            .local_path
-            .as_deref()
-            .unwrap_or(&c.path_hash);
+        let file = c.local_path.as_deref().unwrap_or(&c.path_hash);
         let ranges = if c.overlapping_ranges.is_empty() {
             "Whole file / path-level".to_string()
         } else {
@@ -473,13 +470,11 @@ fn render_detail_inspector(frame: &mut Frame<'_>, area: Rect, state: &TuiState) 
         )]
     };
 
-    let detail = Paragraph::new(lines)
-        .wrap(Wrap { trim: true })
-        .block(
-            Block::default()
-                .borders(Borders::ALL)
-                .title("Collision Detail Inspector"),
-        );
+    let detail = Paragraph::new(lines).wrap(Wrap { trim: true }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title("Collision Detail Inspector"),
+    );
     frame.render_widget(detail, area);
 }
 
@@ -631,4 +626,3 @@ async fn run_tui_loop(
 
     Ok(())
 }
-

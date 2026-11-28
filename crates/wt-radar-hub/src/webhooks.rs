@@ -51,9 +51,7 @@ impl WebhookConfig {
     }
 
     pub fn is_enabled(&self) -> bool {
-        self.slack_url.is_some()
-            || self.discord_url.is_some()
-            || self.mattermost_url.is_some()
+        self.slack_url.is_some() || self.discord_url.is_some() || self.mattermost_url.is_some()
     }
 }
 
@@ -394,12 +392,12 @@ pub fn format_mattermost_payload(event: &CollisionEvent) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
     use axum::extract::State;
     use axum::http::StatusCode;
     use axum::routing::post;
     use axum::{Json, Router};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use tokio::sync::Mutex;
     use wt_radar_proto::{CollisionTier, LineRange, SaltedHasher};
 
@@ -461,29 +459,35 @@ mod tests {
         let app = Router::new()
             .route(
                 "/slack",
-                post(|State(s): State<MockState>, Json(body): Json<Value>| async move {
-                    s.slack_bodies.lock().await.push(body);
-                    StatusCode::OK
-                }),
+                post(
+                    |State(s): State<MockState>, Json(body): Json<Value>| async move {
+                        s.slack_bodies.lock().await.push(body);
+                        StatusCode::OK
+                    },
+                ),
             )
             .route(
                 "/discord",
-                post(|State(s): State<MockState>, Json(_body): Json<Value>| async move {
-                    // Fail first attempt with 503, succeed on retry
-                    let n = s.discord_attempts.fetch_add(1, Ordering::SeqCst);
-                    if n == 0 {
-                        StatusCode::SERVICE_UNAVAILABLE
-                    } else {
-                        StatusCode::NO_CONTENT
-                    }
-                }),
+                post(
+                    |State(s): State<MockState>, Json(_body): Json<Value>| async move {
+                        // Fail first attempt with 503, succeed on retry
+                        let n = s.discord_attempts.fetch_add(1, Ordering::SeqCst);
+                        if n == 0 {
+                            StatusCode::SERVICE_UNAVAILABLE
+                        } else {
+                            StatusCode::NO_CONTENT
+                        }
+                    },
+                ),
             )
             .route(
                 "/mattermost",
-                post(|State(s): State<MockState>, Json(body): Json<Value>| async move {
-                    s.mm_bodies.lock().await.push(body);
-                    StatusCode::OK
-                }),
+                post(
+                    |State(s): State<MockState>, Json(body): Json<Value>| async move {
+                        s.mm_bodies.lock().await.push(body);
+                        StatusCode::OK
+                    },
+                ),
             )
             .with_state(state.clone());
 
@@ -508,7 +512,11 @@ mod tests {
         assert_eq!(results.len(), 3);
         assert!(results.iter().all(|r| r.delivered && !r.deduplicated));
         assert_eq!(
-            results.iter().find(|r| r.provider == "discord").unwrap().attempts,
+            results
+                .iter()
+                .find(|r| r.provider == "discord")
+                .unwrap()
+                .attempts,
             2
         );
         assert_eq!(state.slack_bodies.lock().await.len(), 1);

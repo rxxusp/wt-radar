@@ -186,8 +186,10 @@ impl WorktreeScenario {
             SymbolKind::Function,
             "auth::verify_session_token",
         );
-        let sig_local = hasher.hash_signature("fn verify_session_token(tok: &str, aud: &str) -> Result<Claims>");
-        let sig_remote = hasher.hash_signature("fn verify_session_token(tok: &str) -> Result<Claims>");
+        let sig_local = hasher
+            .hash_signature("fn verify_session_token(tok: &str, aud: &str) -> Result<Claims>");
+        let sig_remote =
+            hasher.hash_signature("fn verify_session_token(tok: &str) -> Result<Claims>");
 
         let mut local_changes = vec![
             FileChange {
@@ -356,12 +358,19 @@ impl WorktreeScenario {
 
             while changes.len() < changes_per_worktree {
                 let c_idx = changes.len();
-                let rel = format!("services/svc-{:02}/src/mod_{:02}/peer_{p_idx:02}_{c_idx:03}.ts", p_idx % 64, c_idx % 32);
+                let rel = format!(
+                    "services/svc-{:02}/src/mod_{:02}/peer_{p_idx:02}_{c_idx:03}.ts",
+                    p_idx % 64,
+                    c_idx % 32
+                );
                 changes.push(FileChange {
                     path_hash: hasher.hash_path(&rel),
                     local_path: None,
                     kind: ChangeKind::Modified,
-                    hunks: vec![LineRange::new(10 + (c_idx as u32 * 5), 25 + (c_idx as u32 * 5))],
+                    hunks: vec![LineRange::new(
+                        10 + (c_idx as u32 * 5),
+                        25 + (c_idx as u32 * 5),
+                    )],
                     symbols: vec![],
                     is_critical_asset: false,
                     critical_rule_id: None,

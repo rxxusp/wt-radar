@@ -690,7 +690,9 @@ impl IpcClient {
             .await
             .context("timed out waiting for Subscribed ack")??;
         if n == 0 {
-            return Err(anyhow!("IPC daemon closed connection before Subscribed ack"));
+            return Err(anyhow!(
+                "IPC daemon closed connection before Subscribed ack"
+            ));
         }
         let ack: IpcResponse = decode_ndjson(&ack_line)?;
         let subscription_id = match ack {

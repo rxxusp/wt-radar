@@ -169,7 +169,11 @@ impl StateStore for PostgresStateStore {
         Ok(new_expires_ms)
     }
 
-    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str) -> Result<bool, StoreError> {
+    async fn remove_worktree(
+        &self,
+        repo_hash: &str,
+        worktree_id: &str,
+    ) -> Result<bool, StoreError> {
         let deleted = self
             .client
             .execute(

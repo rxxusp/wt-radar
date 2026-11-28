@@ -122,19 +122,11 @@ pub enum ConfigError {
 )]
 pub struct HubConfig {
     /// gRPC server listen address.
-    #[arg(
-        long,
-        env = "WT_RADAR_HUB_GRPC_ADDR",
-        default_value = "0.0.0.0:50051"
-    )]
+    #[arg(long, env = "WT_RADAR_HUB_GRPC_ADDR", default_value = "0.0.0.0:50051")]
     pub grpc_addr: SocketAddr,
 
     /// HTTP observability & readiness API listen address.
-    #[arg(
-        long,
-        env = "WT_RADAR_HUB_HTTP_ADDR",
-        default_value = "0.0.0.0:9090"
-    )]
+    #[arg(long, env = "WT_RADAR_HUB_HTTP_ADDR", default_value = "0.0.0.0:9090")]
     pub http_addr: SocketAddr,
 
     /// Hub deployment mode (`team` or `fleet`).
@@ -343,9 +335,7 @@ impl HubConfig {
         match self.auth_mode {
             AuthMode::None => {}
             AuthMode::Mtls => {
-                if self.tls_cert.is_none()
-                    || self.tls_key.is_none()
-                    || self.tls_client_ca.is_none()
+                if self.tls_cert.is_none() || self.tls_key.is_none() || self.tls_client_ca.is_none()
                 {
                     return Err(ConfigError::Invalid(
                         "--tls-cert, --tls-key, and --tls-client-ca are all required when --auth-mode mtls"

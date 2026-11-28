@@ -1,6 +1,8 @@
 //! `.wtradar.toml` Policy-as-Code configuration schema, built-in critical asset rules,
 //! resource ceilings, and validation.
 
+use std::sync::OnceLock;
+
 use globset::{Glob, GlobMatcher};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -118,35 +120,135 @@ impl CriticalAssetsPolicy {
     pub fn builtin_rules() -> Vec<ProtectedRule> {
         let specs: &[(&str, &str, &str)] = &[
             // Lockfiles
-            ("builtin:lockfile:cargo", "**/Cargo.lock", "Rust dependency lockfile"),
-            ("builtin:lockfile:npm", "**/package-lock.json", "npm dependency lockfile"),
-            ("builtin:lockfile:yarn", "**/yarn.lock", "Yarn dependency lockfile"),
-            ("builtin:lockfile:pnpm", "**/pnpm-lock.yaml", "pnpm dependency lockfile"),
-            ("builtin:lockfile:poetry", "**/poetry.lock", "Poetry dependency lockfile"),
-            ("builtin:lockfile:uv", "**/uv.lock", "uv dependency lockfile"),
-            ("builtin:lockfile:go", "**/go.sum", "Go module checksum lockfile"),
-            ("builtin:lockfile:gem", "**/Gemfile.lock", "Ruby Bundler lockfile"),
-            ("builtin:lockfile:composer", "**/composer.lock", "PHP Composer lockfile"),
-            ("builtin:lockfile:flake", "**/flake.lock", "Nix flake lockfile"),
+            (
+                "builtin:lockfile:cargo",
+                "**/Cargo.lock",
+                "Rust dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:npm",
+                "**/package-lock.json",
+                "npm dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:yarn",
+                "**/yarn.lock",
+                "Yarn dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:pnpm",
+                "**/pnpm-lock.yaml",
+                "pnpm dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:poetry",
+                "**/poetry.lock",
+                "Poetry dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:uv",
+                "**/uv.lock",
+                "uv dependency lockfile",
+            ),
+            (
+                "builtin:lockfile:go",
+                "**/go.sum",
+                "Go module checksum lockfile",
+            ),
+            (
+                "builtin:lockfile:gem",
+                "**/Gemfile.lock",
+                "Ruby Bundler lockfile",
+            ),
+            (
+                "builtin:lockfile:composer",
+                "**/composer.lock",
+                "PHP Composer lockfile",
+            ),
+            (
+                "builtin:lockfile:flake",
+                "**/flake.lock",
+                "Nix flake lockfile",
+            ),
             // Database migrations & schemas
-            ("builtin:migration:dir", "**/migrations/**", "Database migration directory"),
-            ("builtin:migration:prisma", "**/prisma/migrations/**", "Prisma database migration"),
-            ("builtin:migration:alembic", "**/alembic/versions/**", "Alembic database migration"),
-            ("builtin:migration:rails", "**/db/schema.rb", "Rails schema snapshot"),
+            (
+                "builtin:migration:dir",
+                "**/migrations/**",
+                "Database migration directory",
+            ),
+            (
+                "builtin:migration:prisma",
+                "**/prisma/migrations/**",
+                "Prisma database migration",
+            ),
+            (
+                "builtin:migration:alembic",
+                "**/alembic/versions/**",
+                "Alembic database migration",
+            ),
+            (
+                "builtin:migration:rails",
+                "**/db/schema.rb",
+                "Rails schema snapshot",
+            ),
             // IaC & deployment manifests
-            ("builtin:iac:terraform", "**/*.tf", "Terraform infrastructure definition"),
-            ("builtin:iac:tfvars", "**/*.tfvars", "Terraform variables file"),
-            ("builtin:iac:terragrunt", "**/terragrunt.hcl", "Terragrunt configuration"),
-            ("builtin:iac:helm-chart", "**/Chart.yaml", "Helm chart metadata"),
-            ("builtin:iac:helm-values", "**/helm/**/values*.yaml", "Helm values file"),
+            (
+                "builtin:iac:terraform",
+                "**/*.tf",
+                "Terraform infrastructure definition",
+            ),
+            (
+                "builtin:iac:tfvars",
+                "**/*.tfvars",
+                "Terraform variables file",
+            ),
+            (
+                "builtin:iac:terragrunt",
+                "**/terragrunt.hcl",
+                "Terragrunt configuration",
+            ),
+            (
+                "builtin:iac:helm-chart",
+                "**/Chart.yaml",
+                "Helm chart metadata",
+            ),
+            (
+                "builtin:iac:helm-values",
+                "**/helm/**/values*.yaml",
+                "Helm values file",
+            ),
             ("builtin:iac:k8s", "**/k8s/**/*.yaml", "Kubernetes manifest"),
-            ("builtin:iac:dockerfile", "**/Dockerfile*", "Container image definition"),
-            ("builtin:iac:compose", "**/docker-compose*.y*ml", "Docker Compose manifest"),
+            (
+                "builtin:iac:dockerfile",
+                "**/Dockerfile*",
+                "Container image definition",
+            ),
+            (
+                "builtin:iac:compose",
+                "**/docker-compose*.y*ml",
+                "Docker Compose manifest",
+            ),
             // API & wire contracts
-            ("builtin:schema:proto", "**/*.proto", "Protobuf wire contract"),
-            ("builtin:schema:openapi-yaml", "**/openapi*.yaml", "OpenAPI specification"),
-            ("builtin:schema:openapi-json", "**/openapi*.json", "OpenAPI specification"),
-            ("builtin:schema:graphql", "**/schema.graphql", "GraphQL schema"),
+            (
+                "builtin:schema:proto",
+                "**/*.proto",
+                "Protobuf wire contract",
+            ),
+            (
+                "builtin:schema:openapi-yaml",
+                "**/openapi*.yaml",
+                "OpenAPI specification",
+            ),
+            (
+                "builtin:schema:openapi-json",
+                "**/openapi*.json",
+                "OpenAPI specification",
+            ),
+            (
+                "builtin:schema:graphql",
+                "**/schema.graphql",
+                "GraphQL schema",
+            ),
         ];
 
         specs
@@ -426,10 +528,17 @@ impl PolicyConfig {
     /// Check if a repository-relative path matches any custom or built-in critical asset rule.
     pub fn matches_critical_asset(&self, rel_path: &str) -> Option<ProtectedRule> {
         let normalized = normalize_rel_path(rel_path);
-        for rule in self.critical_assets.effective_rules() {
+        for rule in &self.critical_assets.protected_globs {
             if let Ok(matcher) = compile_glob(&rule.pattern) {
                 if matcher.is_match(&normalized) {
-                    return Some(rule);
+                    return Some(rule.clone());
+                }
+            }
+        }
+        if self.critical_assets.enable_builtins {
+            for (rule, matcher) in builtin_matchers() {
+                if matcher.is_match(&normalized) {
+                    return Some(rule.clone());
                 }
             }
         }
@@ -445,6 +554,19 @@ impl PolicyConfig {
                 .unwrap_or(false)
         })
     }
+}
+
+fn builtin_matchers() -> &'static [(ProtectedRule, GlobMatcher)] {
+    static MATCHERS: OnceLock<Vec<(ProtectedRule, GlobMatcher)>> = OnceLock::new();
+    MATCHERS.get_or_init(|| {
+        CriticalAssetsPolicy::builtin_rules()
+            .into_iter()
+            .filter_map(|rule| {
+                let matcher = compile_glob(&rule.pattern).ok()?;
+                Some((rule, matcher))
+            })
+            .collect()
+    })
 }
 
 fn compile_glob(pattern: &str) -> Result<GlobMatcher, PolicyError> {
@@ -468,22 +590,40 @@ mod tests {
         assert!((cfg.resources.max_cpu_percent - 1.0).abs() < f32::EPSILON);
         assert_eq!(cfg.hub.lease_ttl_secs, 60);
         assert_eq!(cfg.hub.heartbeat_interval_secs, 20);
-        assert_eq!(cfg.severity_for_tier(CollisionTier::Tier1Path), Severity::Info);
-        assert_eq!(cfg.severity_for_tier(CollisionTier::Tier2Hunk), Severity::Warn);
-        assert_eq!(cfg.severity_for_tier(CollisionTier::Tier3AstSemantic), Severity::Warn);
-        assert_eq!(cfg.severity_for_tier(CollisionTier::Tier4CriticalAsset), Severity::Block);
+        assert_eq!(
+            cfg.severity_for_tier(CollisionTier::Tier1Path),
+            Severity::Info
+        );
+        assert_eq!(
+            cfg.severity_for_tier(CollisionTier::Tier2Hunk),
+            Severity::Warn
+        );
+        assert_eq!(
+            cfg.severity_for_tier(CollisionTier::Tier3AstSemantic),
+            Severity::Warn
+        );
+        assert_eq!(
+            cfg.severity_for_tier(CollisionTier::Tier4CriticalAsset),
+            Severity::Block
+        );
     }
 
     #[test]
     fn builtin_critical_assets_match_lockfiles_migrations_and_iac() {
         let cfg = PolicyConfig::default();
 
-        let lock = cfg.matches_critical_asset("Cargo.lock").expect("Cargo.lock");
+        let lock = cfg
+            .matches_critical_asset("Cargo.lock")
+            .expect("Cargo.lock");
         assert_eq!(lock.id, "builtin:lockfile:cargo");
         assert_eq!(lock.severity, Severity::Block);
 
-        assert!(cfg.matches_critical_asset("services/api/package-lock.json").is_some());
-        assert!(cfg.matches_critical_asset("db/migrations/001_init.sql").is_some());
+        assert!(cfg
+            .matches_critical_asset("services/api/package-lock.json")
+            .is_some());
+        assert!(cfg
+            .matches_critical_asset("db/migrations/001_init.sql")
+            .is_some());
         assert!(cfg.matches_critical_asset("infra/prod/main.tf").is_some());
         assert!(cfg.matches_critical_asset("proto/wt_radar.proto").is_some());
         assert!(cfg.matches_critical_asset("src/utils/math.rs").is_none());

@@ -233,10 +233,7 @@ fn compute_agent_decision(
         }
         None => {
             if let Some(rule) = critical_rule {
-                let reason = rule
-                    .reason
-                    .as_deref()
-                    .unwrap_or("Protected critical asset");
+                let reason = rule.reason.as_deref().unwrap_or("Protected critical asset");
                 if rule.severity == Severity::Block {
                     return (
                         AgentAction::Warn,
@@ -492,20 +489,22 @@ impl ServerHandler for WtRadarMcpServer {
                 let text = serde_json::to_string_pretty(&snap.collisions).map_err(|err| {
                     McpError::internal_error(format!("serialization error: {err}"), None)
                 })?;
-                Ok(ReadResourceResult::new(vec![
-                    ResourceContents::text(text, COLLISIONS_RESOURCE_URI)
-                        .with_mime_type("application/json"),
-                ])
+                Ok(ReadResourceResult::new(vec![ResourceContents::text(
+                    text,
+                    COLLISIONS_RESOURCE_URI,
+                )
+                .with_mime_type("application/json")])
                 .into())
             }
             WORKTREES_RESOURCE_URI => {
                 let text = serde_json::to_string_pretty(&snap.worktrees).map_err(|err| {
                     McpError::internal_error(format!("serialization error: {err}"), None)
                 })?;
-                Ok(ReadResourceResult::new(vec![
-                    ResourceContents::text(text, WORKTREES_RESOURCE_URI)
-                        .with_mime_type("application/json"),
-                ])
+                Ok(ReadResourceResult::new(vec![ResourceContents::text(
+                    text,
+                    WORKTREES_RESOURCE_URI,
+                )
+                .with_mime_type("application/json")])
                 .into())
             }
             other => Err(McpError::resource_not_found(
@@ -655,4 +654,3 @@ pub async fn serve_http(
         })?;
     Ok(())
 }
-

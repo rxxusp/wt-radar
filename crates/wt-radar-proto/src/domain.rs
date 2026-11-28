@@ -155,7 +155,9 @@ impl LineRange {
 
     /// Number of lines covered by this inclusive range.
     pub fn len(&self) -> u32 {
-        self.end_line.saturating_sub(self.start_line).saturating_add(1)
+        self.end_line
+            .saturating_sub(self.start_line)
+            .saturating_add(1)
     }
 
     /// Always false for valid 1-indexed inclusive ranges, provided for Clippy completeness.
@@ -729,7 +731,13 @@ mod tests {
         let c = LineRange::new(25, 35);
         let reversed = LineRange::new(30, 15);
 
-        assert_eq!(reversed, LineRange { start_line: 15, end_line: 30 });
+        assert_eq!(
+            reversed,
+            LineRange {
+                start_line: 15,
+                end_line: 30
+            }
+        );
         assert!(a.overlaps(&b));
         assert_eq!(a.intersection(&b), Some(LineRange::new(20, 20)));
         assert!(!a.overlaps(&c));

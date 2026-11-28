@@ -114,8 +114,11 @@ impl HubCollisionMatcher {
             if let Some(&p_change) = peer_by_path.get(l_change.path_hash.as_str()) {
                 matched_same_file_paths.insert(l_change.path_hash.as_str());
 
-                let overlapping_ranges =
-                    find_overlapping_ranges(&l_change.hunks, &p_change.hunks, self.hunk_proximity_lines);
+                let overlapping_ranges = find_overlapping_ranges(
+                    &l_change.hunks,
+                    &p_change.hunks,
+                    self.hunk_proximity_lines,
+                );
                 let overlapping_symbols =
                     find_overlapping_symbols(&l_change.symbols, &p_change.symbols);
                 let is_critical = l_change.is_critical_asset || p_change.is_critical_asset;
@@ -280,10 +283,8 @@ fn find_overlapping_ranges(
                     ranges.push(inter);
                 }
             } else if l.overlaps_with_proximity(p, proximity_lines) {
-                let union_span = LineRange::new(
-                    l.start_line.min(p.start_line),
-                    l.end_line.max(p.end_line),
-                );
+                let union_span =
+                    LineRange::new(l.start_line.min(p.start_line), l.end_line.max(p.end_line));
                 if !ranges.contains(&union_span) {
                     ranges.push(union_span);
                 }

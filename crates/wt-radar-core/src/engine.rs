@@ -130,10 +130,7 @@ impl RadarEngine {
             }
         }
 
-        let local_ids: HashSet<&str> = worktrees
-            .iter()
-            .map(|wt| wt.worktree_id.as_str())
-            .collect();
+        let local_ids: HashSet<&str> = worktrees.iter().map(|wt| wt.worktree_id.as_str()).collect();
         let filtered_remote: Vec<WorktreeState> = remote_peers
             .iter()
             .filter(|peer| {
@@ -145,9 +142,8 @@ impl RadarEngine {
         let mut collisions = Vec::new();
         for i in 0..worktrees.len() {
             let local = &worktrees[i];
-            let mut peers: Vec<WorktreeState> = Vec::with_capacity(
-                worktrees.len().saturating_sub(i + 1) + filtered_remote.len(),
-            );
+            let mut peers: Vec<WorktreeState> =
+                Vec::with_capacity(worktrees.len().saturating_sub(i + 1) + filtered_remote.len());
             peers.extend(worktrees[i + 1..].iter().cloned());
             peers.extend(filtered_remote.iter().cloned());
 
@@ -279,19 +275,19 @@ impl RadarEngine {
         }
 
         if file_path.is_absolute() {
-            let canonical_file = std::fs::canonicalize(file_path).unwrap_or_else(|_| file_path.to_path_buf());
+            let canonical_file =
+                std::fs::canonicalize(file_path).unwrap_or_else(|_| file_path.to_path_buf());
             // Match longest worktree root prefix first so nested worktrees (e.g. `.worktrees/foo`) win over main root.
             let mut best: Option<(usize, usize, String)> = None;
             for (idx, wt) in worktrees.iter().enumerate() {
                 if let Some(root_str) = wt.local_root.as_deref() {
                     let root_path = Path::new(root_str);
-                    let canonical_root =
-                        std::fs::canonicalize(root_path).unwrap_or_else(|_| root_path.to_path_buf());
+                    let canonical_root = std::fs::canonicalize(root_path)
+                        .unwrap_or_else(|_| root_path.to_path_buf());
                     if let Ok(rel) = canonical_file.strip_prefix(&canonical_root) {
                         let depth = canonical_root.as_os_str().len();
-                        let rel_norm = wt_radar_proto::domain::normalize_rel_path(
-                            &rel.to_string_lossy(),
-                        );
+                        let rel_norm =
+                            wt_radar_proto::domain::normalize_rel_path(&rel.to_string_lossy());
                         if best.as_ref().map_or(true, |b| depth > b.1) {
                             best = Some((idx, depth, rel_norm));
                         }

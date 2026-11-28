@@ -68,8 +68,8 @@ fn resolve_repo_identifier(repo: &gix::Repository, fallback_root: &Path) -> Stri
             }
         }
     }
-    let common = std::fs::canonicalize(repo.common_dir())
-        .unwrap_or_else(|_| fallback_root.to_path_buf());
+    let common =
+        std::fs::canonicalize(repo.common_dir()).unwrap_or_else(|_| fallback_root.to_path_buf());
     common.to_string_lossy().into_owned()
 }
 
@@ -201,9 +201,7 @@ fn scan_single_worktree(
         (None, _) => None,
     };
 
-    let base_commit_hash = base_commit_id
-        .map(|id| id.to_string())
-        .unwrap_or_default();
+    let base_commit_hash = base_commit_id.map(|id| id.to_string()).unwrap_or_default();
 
     let base_tree = base_commit_id
         .and_then(|id| repo.find_commit(id).ok())
@@ -403,10 +401,7 @@ fn collect_status_candidates(
                 }
                 gix::status::index_worktree::Item::DirectoryContents { entry, .. } => {
                     if matches!(entry.status, gix::dir::entry::Status::Untracked)
-                        && !matches!(
-                            entry.disk_kind,
-                            Some(gix::dir::entry::Kind::Directory)
-                        )
+                        && !matches!(entry.disk_kind, Some(gix::dir::entry::Kind::Directory))
                     {
                         let path = normalize_rel_path(&entry.rela_path.to_str_lossy());
                         merge_candidate(&mut out, path, ChangeKind::Added);
@@ -621,6 +616,8 @@ mod tests {
 
         // Even though wt_a inserted 2 lines at the top, its edit to original line 7
         // still maps to base line 7 and intersects wt_b's hunk!
-        assert!(hunks_a.iter().any(|a| hunks_b.iter().any(|b| a.overlaps(b))));
+        assert!(hunks_a
+            .iter()
+            .any(|a| hunks_b.iter().any(|b| a.overlaps(b))));
     }
 }

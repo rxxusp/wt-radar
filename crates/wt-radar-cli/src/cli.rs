@@ -230,4 +230,3 @@ pub struct InitArgs {
     #[arg(long)]
     pub force: bool,
 }
-

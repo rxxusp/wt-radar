@@ -3,7 +3,7 @@
 
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use wt_radar_bench::dataset::{write_synthetic_path, MonorepoIndex, WorktreeScenario};
-use wt_radar_bench::detector::BenchCollisionDetector;
+use wt_radar_core::FourTierDetector;
 use wt_radar_proto::domain::SaltedHasher;
 use wt_radar_proto::policy::PolicyConfig;
 use wt_radar_proto::traits::CollisionDetector;
@@ -50,7 +50,7 @@ fn bench_monorepo_index_100k(c: &mut Criterion) {
 fn bench_incremental_collision_20_worktrees(c: &mut Criterion) {
     let scenario = WorktreeScenario::generate(20, 16, "criterion-salt");
     let policy = PolicyConfig::default();
-    let detector = BenchCollisionDetector::with_policy(&policy);
+    let detector = FourTierDetector::new();
 
     let mut group = c.benchmark_group("incremental_collision_detection");
     group.bench_function("20_concurrent_worktrees_4_tiers", |b| {

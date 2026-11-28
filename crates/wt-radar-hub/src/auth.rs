@@ -175,10 +175,7 @@ impl OidcValidator {
     pub fn with_static_jwks(config: OidcConfig, keyset: JwkSet) -> Result<Self, AuthError> {
         let validator = Self::new(config)?;
         {
-            let mut guard = validator
-                .jwks_cache
-                .write()
-                .expect("jwks lock poisoned");
+            let mut guard = validator.jwks_cache.write().expect("jwks lock poisoned");
             *guard = Some(CachedJwks {
                 keyset,
                 fetched_at: Instant::now(),
@@ -233,7 +230,10 @@ impl OidcValidator {
             if validator.config.jwks_url.is_none() {
                 return;
             }
-            let interval_dur = validator.config.jwks_refresh_interval.max(Duration::from_secs(5));
+            let interval_dur = validator
+                .config
+                .jwks_refresh_interval
+                .max(Duration::from_secs(5));
             let mut ticker = tokio::time::interval(interval_dur);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             // Skip immediate first tick since startup already fetched JWKS.
@@ -503,10 +503,8 @@ mod tests {
 
         let mut interceptor = AuthInterceptor::oidc(validator);
         let mut req = Request::new(());
-        req.metadata_mut().insert(
-            "authorization",
-            format!("Bearer {token}").parse().unwrap(),
-        );
+        req.metadata_mut()
+            .insert("authorization", format!("Bearer {token}").parse().unwrap());
 
         let authed = interceptor.call(req).expect("valid token accepted");
         let id = authed

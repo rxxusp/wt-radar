@@ -159,20 +159,20 @@ impl AdaptiveDebouncer {
     pub fn with_cooldown(watcher: &WatcherPolicy, cooldown_ms: u64) -> Result<Self> {
         let mut builder = GlobSetBuilder::new();
         for pattern in &watcher.ignore_globs {
-            let glob = Glob::new(pattern).map_err(|source| {
-                wt_radar_proto::PolicyError::InvalidGlob {
+            let glob =
+                Glob::new(pattern).map_err(|source| wt_radar_proto::PolicyError::InvalidGlob {
                     pattern: pattern.clone(),
                     source,
-                }
-            })?;
+                })?;
             builder.add(glob);
         }
-        let ignore_set = builder.build().map_err(|source| {
-            wt_radar_proto::PolicyError::InvalidGlob {
-                pattern: "<globset>".into(),
-                source,
-            }
-        })?;
+        let ignore_set =
+            builder
+                .build()
+                .map_err(|source| wt_radar_proto::PolicyError::InvalidGlob {
+                    pattern: "<globset>".into(),
+                    source,
+                })?;
 
         Ok(Self {
             debounce_ms: watcher.debounce_ms,

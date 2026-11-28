@@ -144,10 +144,9 @@ pub async fn build_stores(config: &HubConfig) -> anyhow::Result<HubStores> {
             (store.clone(), store.clone(), store)
         }
         StorageBackend::Postgres => {
-            let url = config
-                .database_url
-                .as_deref()
-                .ok_or_else(|| anyhow::anyhow!("--database-url is required for postgres storage"))?;
+            let url = config.database_url.as_deref().ok_or_else(|| {
+                anyhow::anyhow!("--database-url is required for postgres storage")
+            })?;
             let store = Arc::new(PostgresStateStore::connect(url, config.lease_ttl_secs).await?);
             (store.clone(), store.clone(), store)
         }

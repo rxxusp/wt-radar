@@ -115,10 +115,12 @@ impl HubClient {
                 .context("failed to apply TLS/mTLS configuration for hub client")?;
         }
 
-        endpoint
-            .connect()
-            .await
-            .with_context(|| format!("failed to connect to wt-radar-hub at {}", self.config.endpoint))
+        endpoint.connect().await.with_context(|| {
+            format!(
+                "failed to connect to wt-radar-hub at {}",
+                self.config.endpoint
+            )
+        })
     }
 
     /// Attach OIDC `Authorization: Bearer <token>` metadata to a tonic `Request` if configured.
@@ -236,8 +238,8 @@ impl HubClient {
                         _ = shutdown.cancelled() => break,
                         _ = tokio::time::sleep(Duration::from_millis(backoff_ms)) => {}
                     }
-                    backoff_ms = (backoff_ms.saturating_mul(2))
-                        .min(self.config.max_reconnect_backoff_ms);
+                    backoff_ms =
+                        (backoff_ms.saturating_mul(2)).min(self.config.max_reconnect_backoff_ms);
                 }
             }
         }
@@ -290,8 +292,9 @@ impl HubClient {
         }
 
         let mut peer_map: HashMap<String, WorktreeState> = HashMap::new();
-        let mut hb_interval =
-            tokio::time::interval(Duration::from_secs(u64::from(self.config.heartbeat_interval_secs)));
+        let mut hb_interval = tokio::time::interval(Duration::from_secs(u64::from(
+            self.config.heartbeat_interval_secs,
+        )));
         hb_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         // Skip the immediate first tick since we just sent full snapshots.
         hb_interval.tick().await;
@@ -420,4 +423,3 @@ pub fn build_tls_config(auth: &HubAuthConfig) -> Result<ClientTlsConfig> {
 
     Ok(tls)
 }
-

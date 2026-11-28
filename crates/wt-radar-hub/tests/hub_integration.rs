@@ -30,7 +30,9 @@ use wt_radar_hub::config::{HubConfig, HubMode, StorageBackend};
 use wt_radar_hub::grpc::{HubGrpcService, HubState};
 use wt_radar_hub::matcher::HubCollisionMatcher;
 use wt_radar_hub::reaper::LeaseReaper;
-use wt_radar_hub::store::{InMemoryAuditStore, MemoryHealthCheck, SqliteStateStore, StoreHealthCheck};
+use wt_radar_hub::store::{
+    InMemoryAuditStore, MemoryHealthCheck, SqliteStateStore, StoreHealthCheck,
+};
 use wt_radar_hub::webhooks::{WebhookConfig, WebhookDispatcher};
 use wt_radar_hub::{build_runtime, http, metrics};
 use wt_radar_proto::pb::hub_broadcast::Payload;
@@ -394,7 +396,13 @@ async fn http_observability_endpoints_healthz_readyz_metrics_and_cluster_api() {
     let repo_hash = hasher.hash_repo("git@github.com:acme/api.git");
     store
         .upsert_worktree_with_ttl(
-            colliding_worktree(&hasher, &repo_hash, "wt-http-1", "alice", LineRange::new(1, 5)),
+            colliding_worktree(
+                &hasher,
+                &repo_hash,
+                "wt-http-1",
+                "alice",
+                LineRange::new(1, 5),
+            ),
             Duration::from_secs(60),
         )
         .await;
@@ -418,7 +426,12 @@ async fn http_observability_endpoints_healthz_readyz_metrics_and_cluster_api() {
     // GET /healthz
     let resp = app
         .clone()
-        .oneshot(HttpRequest::builder().uri("/healthz").body(Body::empty()).unwrap())
+        .oneshot(
+            HttpRequest::builder()
+                .uri("/healthz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -430,7 +443,12 @@ async fn http_observability_endpoints_healthz_readyz_metrics_and_cluster_api() {
     // GET /readyz (healthy)
     let resp = app
         .clone()
-        .oneshot(HttpRequest::builder().uri("/readyz").body(Body::empty()).unwrap())
+        .oneshot(
+            HttpRequest::builder()
+                .uri("/readyz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -463,12 +481,22 @@ async fn http_observability_endpoints_healthz_readyz_metrics_and_cluster_api() {
 
     // GET /metrics
     let resp = app
-        .oneshot(HttpRequest::builder().uri("/metrics").body(Body::empty()).unwrap())
+        .oneshot(
+            HttpRequest::builder()
+                .uri("/metrics")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let metrics_text = String::from_utf8(
-        resp.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
     )
     .unwrap();
     for expected in [
@@ -513,7 +541,12 @@ async fn http_observability_endpoints_healthz_readyz_metrics_and_cluster_api() {
     });
     let unhealthy_app = http::router(unhealthy_hub, prometheus);
     let resp = unhealthy_app
-        .oneshot(HttpRequest::builder().uri("/readyz").body(Body::empty()).unwrap())
+        .oneshot(
+            HttpRequest::builder()
+                .uri("/readyz")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -549,7 +582,13 @@ async fn e2e_sqlite_hub_reaper_broadcasts_worktree_expired_over_stream_sync() {
     let repo_hash = hasher.hash_repo("git@github.com:acme/reaper.git");
 
     // Register a long-lived subscriber worktree via StreamSync.
-    let wt_alive = colliding_worktree(&hasher, &repo_hash, "wt-alive", "alice", LineRange::new(1, 2));
+    let wt_alive = colliding_worktree(
+        &hasher,
+        &repo_hash,
+        "wt-alive",
+        "alice",
+        LineRange::new(1, 2),
+    );
     tx.send(
         SyncStateDelta {
             repo_hash: repo_hash.clone(),
@@ -567,7 +606,13 @@ async fn e2e_sqlite_hub_reaper_broadcasts_worktree_expired_over_stream_sync() {
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     // Insert a short-lived peer directly into the shared WAL SQLite database (50ms TTL).
-    let wt_short = colliding_worktree(&hasher, &repo_hash, "wt-ephemeral", "bob", LineRange::new(99, 100));
+    let wt_short = colliding_worktree(
+        &hasher,
+        &repo_hash,
+        "wt-ephemeral",
+        "bob",
+        LineRange::new(99, 100),
+    );
     sqlite_direct
         .upsert_worktree_with_ttl_ms(wt_short, 50)
         .await
@@ -582,7 +627,10 @@ async fn e2e_sqlite_hub_reaper_broadcasts_worktree_expired_over_stream_sync() {
         Duration::from_secs(5),
     );
     let evicted = reaper.reap_once().await.unwrap();
-    assert_eq!(evicted, vec![(repo_hash.clone(), "wt-ephemeral".to_string())]);
+    assert_eq!(
+        evicted,
+        vec![(repo_hash.clone(), "wt-ephemeral".to_string())]
+    );
 
     let msg = tokio::time::timeout(Duration::from_secs(2), stream.message())
         .await

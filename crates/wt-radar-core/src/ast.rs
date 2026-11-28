@@ -152,8 +152,8 @@ impl AstAnalyzer {
         let mut seen_hashes = HashSet::new();
 
         for sym in current_raw {
-            let touches_hunk = !filter_by_hunks
-                || changed_hunks.iter().any(|h| h.overlaps(&sym.range));
+            let touches_hunk =
+                !filter_by_hunks || changed_hunks.iter().any(|h| h.overlaps(&sym.range));
 
             if sym.is_reference {
                 // Include calls/references inside modified hunks AND file-level imports
@@ -178,7 +178,8 @@ impl AstAnalyzer {
             } else {
                 // Definition: include if touched by a hunk OR its signature changed from base.
                 let sig_changed = base_source.is_some()
-                    && !base_sigs.contains(&(sym.qualified_name.clone(), normalize_sig(&sym.signature)));
+                    && !base_sigs
+                        .contains(&(sym.qualified_name.clone(), normalize_sig(&sym.signature)));
 
                 if !(touches_hunk || sig_changed) {
                     continue;
@@ -359,12 +360,7 @@ fn push_def(
     });
 }
 
-fn push_ref(
-    out: &mut Vec<ExtractedSymbol>,
-    name: &str,
-    node: Node<'_>,
-    is_import: bool,
-) {
+fn push_ref(out: &mut Vec<ExtractedSymbol>, name: &str, node: Node<'_>, is_import: bool) {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return;
@@ -544,9 +540,10 @@ fn visit_ts_js(
         }
         "variable_declarator" => {
             // Capture top-level `export const foo = (...) => ...` or `const Foo = ...`.
-            let is_top_or_export = node.parent().and_then(|p| p.parent()).is_some_and(|gp| {
-                matches!(gp.kind(), "program" | "export_statement")
-            });
+            let is_top_or_export = node
+                .parent()
+                .and_then(|p| p.parent())
+                .is_some_and(|gp| matches!(gp.kind(), "program" | "export_statement"));
             if is_top_or_export {
                 if let Some(name) = child_by_field_text(node, "name", src) {
                     let val_kind = node.child_by_field_name("value").map(|v| v.kind());
@@ -634,12 +631,7 @@ fn visit_python(
     }
 }
 
-fn visit_go(
-    node: Node<'_>,
-    src: &[u8],
-    scope: &[String],
-    out: &mut Vec<ExtractedSymbol>,
-) -> bool {
+fn visit_go(node: Node<'_>, src: &[u8], scope: &[String], out: &mut Vec<ExtractedSymbol>) -> bool {
     match node.kind() {
         "function_declaration" => {
             if let Some(name) = child_by_field_text(node, "name", src) {
@@ -1004,9 +996,15 @@ pub fn calculate_invoice(inv: &Invoice) -> u64 {
 }
 "#,
         );
-        assert!(rust.iter().any(|s| s.kind == SymbolKind::Struct && s.local_name.as_deref() == Some("Invoice")));
-        assert!(rust.iter().any(|s| s.kind == SymbolKind::Function && s.local_name.as_deref() == Some("calculate_invoice")));
-        assert!(rust.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:compute_vat")));
+        assert!(rust
+            .iter()
+            .any(|s| s.kind == SymbolKind::Struct && s.local_name.as_deref() == Some("Invoice")));
+        assert!(rust.iter().any(|s| s.kind == SymbolKind::Function
+            && s.local_name.as_deref() == Some("calculate_invoice")));
+        assert!(rust
+            .iter()
+            .any(|s| s.kind == SymbolKind::Import
+                && s.local_name.as_deref() == Some("ref:compute_vat")));
 
         // 2. TypeScript & JavaScript
         let ts = analyze_all(
@@ -1019,9 +1017,16 @@ export function submitCheckout(req: PaymentRequest): boolean {
 }
 "#,
         );
-        assert!(ts.iter().any(|s| s.kind == SymbolKind::Interface && s.local_name.as_deref() == Some("PaymentRequest")));
-        assert!(ts.iter().any(|s| s.kind == SymbolKind::Function && s.local_name.as_deref() == Some("submitCheckout")));
-        assert!(ts.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:chargeCard")));
+        assert!(ts.iter().any(|s| s.kind == SymbolKind::Interface
+            && s.local_name.as_deref() == Some("PaymentRequest")));
+        assert!(ts
+            .iter()
+            .any(|s| s.kind == SymbolKind::Function
+                && s.local_name.as_deref() == Some("submitCheckout")));
+        assert!(ts
+            .iter()
+            .any(|s| s.kind == SymbolKind::Import
+                && s.local_name.as_deref() == Some("ref:chargeCard")));
 
         let js = analyze_all(
             "web/legacy.js",
@@ -1031,8 +1036,12 @@ function formatReceipt(order) {
 }
 "#,
         );
-        assert!(js.iter().any(|s| s.kind == SymbolKind::Function && s.local_name.as_deref() == Some("formatReceipt")));
-        assert!(js.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:renderTemplate")));
+        assert!(js
+            .iter()
+            .any(|s| s.kind == SymbolKind::Function
+                && s.local_name.as_deref() == Some("formatReceipt")));
+        assert!(js.iter().any(|s| s.kind == SymbolKind::Import
+            && s.local_name.as_deref() == Some("ref:renderTemplate")));
 
         // 3. Python
         let py = analyze_all(
@@ -1044,9 +1053,14 @@ class FeatureEncoder:
         return normalize_batch(rows)
 "#,
         );
-        assert!(py.iter().any(|s| s.kind == SymbolKind::Class && s.local_name.as_deref() == Some("FeatureEncoder")));
-        assert!(py.iter().any(|s| s.kind == SymbolKind::Method && s.local_name.as_deref() == Some("FeatureEncoder::encode_rows")));
-        assert!(py.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:normalize_batch")));
+        assert!(py
+            .iter()
+            .any(|s| s.kind == SymbolKind::Class
+                && s.local_name.as_deref() == Some("FeatureEncoder")));
+        assert!(py.iter().any(|s| s.kind == SymbolKind::Method
+            && s.local_name.as_deref() == Some("FeatureEncoder::encode_rows")));
+        assert!(py.iter().any(|s| s.kind == SymbolKind::Import
+            && s.local_name.as_deref() == Some("ref:normalize_batch")));
 
         // 4. Go
         let go = analyze_all(
@@ -1059,9 +1073,15 @@ func HandleOrder(p OrderPayload) error {
 }
 "#,
         );
-        assert!(go.iter().any(|s| s.kind == SymbolKind::Struct && s.local_name.as_deref() == Some("OrderPayload")));
-        assert!(go.iter().any(|s| s.kind == SymbolKind::Function && s.local_name.as_deref() == Some("HandleOrder")));
-        assert!(go.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:DispatchOrder")));
+        assert!(go.iter().any(
+            |s| s.kind == SymbolKind::Struct && s.local_name.as_deref() == Some("OrderPayload")
+        ));
+        assert!(go
+            .iter()
+            .any(|s| s.kind == SymbolKind::Function
+                && s.local_name.as_deref() == Some("HandleOrder")));
+        assert!(go.iter().any(|s| s.kind == SymbolKind::Import
+            && s.local_name.as_deref() == Some("ref:DispatchOrder")));
 
         // 5. Java
         let java = analyze_all(
@@ -1075,9 +1095,15 @@ public class OrderService {
 }
 "#,
         );
-        assert!(java.iter().any(|s| s.kind == SymbolKind::Class && s.local_name.as_deref() == Some("OrderService")));
-        assert!(java.iter().any(|s| s.kind == SymbolKind::Method && s.local_name.as_deref() == Some("OrderService::settleOrder")));
-        assert!(java.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:postEntry")));
+        assert!(java.iter().any(
+            |s| s.kind == SymbolKind::Class && s.local_name.as_deref() == Some("OrderService")
+        ));
+        assert!(java.iter().any(|s| s.kind == SymbolKind::Method
+            && s.local_name.as_deref() == Some("OrderService::settleOrder")));
+        assert!(java
+            .iter()
+            .any(|s| s.kind == SymbolKind::Import
+                && s.local_name.as_deref() == Some("ref:postEntry")));
 
         // 6. C++
         let cpp = analyze_all(
@@ -1091,9 +1117,13 @@ public:
 };
 "#,
         );
-        assert!(cpp.iter().any(|s| s.kind == SymbolKind::Class && s.local_name.as_deref() == Some("TaskScheduler")));
-        assert!(cpp.iter().any(|s| s.kind == SymbolKind::Method && s.local_name.as_deref() == Some("TaskScheduler::scheduleJob")));
-        assert!(cpp.iter().any(|s| s.kind == SymbolKind::Import && s.local_name.as_deref() == Some("ref:dispatchWorker")));
+        assert!(cpp.iter().any(
+            |s| s.kind == SymbolKind::Class && s.local_name.as_deref() == Some("TaskScheduler")
+        ));
+        assert!(cpp.iter().any(|s| s.kind == SymbolKind::Method
+            && s.local_name.as_deref() == Some("TaskScheduler::scheduleJob")));
+        assert!(cpp.iter().any(|s| s.kind == SymbolKind::Import
+            && s.local_name.as_deref() == Some("ref:dispatchWorker")));
     }
 
     #[test]
@@ -1108,8 +1138,14 @@ public:
         let s1 = analyzer.extract_symbols("src/pricing.rs", v1, None, &[], &policy, &hasher);
         let s2 = analyzer.extract_symbols("src/pricing.rs", v2, Some(v1), &[], &policy, &hasher);
 
-        let f1 = s1.iter().find(|s| s.local_name.as_deref() == Some("compute_price")).unwrap();
-        let f2 = s2.iter().find(|s| s.local_name.as_deref() == Some("compute_price")).unwrap();
+        let f1 = s1
+            .iter()
+            .find(|s| s.local_name.as_deref() == Some("compute_price"))
+            .unwrap();
+        let f2 = s2
+            .iter()
+            .find(|s| s.local_name.as_deref() == Some("compute_price"))
+            .unwrap();
         assert_eq!(f1.symbol_hash, f2.symbol_hash);
         assert_ne!(f1.signature_hash, f2.signature_hash);
     }

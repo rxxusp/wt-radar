@@ -31,7 +31,12 @@ fn run_git(dir: &Path, args: &[&str]) {
     );
 }
 
-fn init_multi_worktree_repo() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+fn init_multi_worktree_repo() -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    std::path::PathBuf,
+    std::path::PathBuf,
+) {
     let tmp = tempdir().unwrap();
     let main_dir = tmp.path().join("repo");
     let wt_a_dir = tmp.path().join("wt-agent-a");
@@ -265,7 +270,11 @@ fn real_git_multi_worktree_detects_all_four_tiers_and_respects_gitignore() {
     assert_eq!(engine.repo_hash().len(), 64);
 
     let report = engine.scan_once().expect("scan_once");
-    assert_eq!(report.worktrees.len(), 3, "expected main + 2 linked worktrees");
+    assert_eq!(
+        report.worktrees.len(),
+        3,
+        "expected main + 2 linked worktrees"
+    );
     assert!(!report.degraded_ast);
 
     // Ignored files must not appear in any worktree's changes.
@@ -545,7 +554,10 @@ fn native_fs_watcher_watches_and_unwatches_real_directory() {
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(received, "expected NativeFsWatcher to emit an event for newly written file");
+    assert!(
+        received,
+        "expected NativeFsWatcher to emit an event for newly written file"
+    );
 
     watcher.unwatch(dir.path()).expect("unwatch tempdir");
     assert!(watcher.watched_paths().is_empty());

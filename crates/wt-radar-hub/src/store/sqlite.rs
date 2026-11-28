@@ -280,7 +280,11 @@ impl StateStore for SqliteStateStore {
         .map_err(|e| StoreError::Backend(format!("sqlite join error: {e}")))?
     }
 
-    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str) -> Result<bool, StoreError> {
+    async fn remove_worktree(
+        &self,
+        repo_hash: &str,
+        worktree_id: &str,
+    ) -> Result<bool, StoreError> {
         let repo = repo_hash.to_string();
         let wt = worktree_id.to_string();
         let conn = Arc::clone(&self.conn);
@@ -478,7 +482,9 @@ impl HubAuditStore for SqliteStateStore {
                 .lock()
                 .map_err(|_| StoreError::Backend("sqlite mutex poisoned".into()))?;
             let count: i64 = guard
-                .query_row("SELECT COUNT(*) FROM recent_collisions", [], |row| row.get(0))
+                .query_row("SELECT COUNT(*) FROM recent_collisions", [], |row| {
+                    row.get(0)
+                })
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
             Ok(count.max(0) as usize)
         })
@@ -527,7 +533,9 @@ impl StoreHealthCheck for SqliteStateStore {
                 .query_row("SELECT 1", [], |row| row.get(0))
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
             if one != 1 {
-                return Err(StoreError::Backend("unexpected sqlite health result".into()));
+                return Err(StoreError::Backend(
+                    "unexpected sqlite health result".into(),
+                ));
             }
             Ok(())
         })
@@ -609,11 +617,18 @@ mod tests {
 
             // Wait for wt-short to expire.
             tokio::time::sleep(Duration::from_millis(80)).await;
-            assert!(store.get_worktree("repo-1", "wt-short").await.unwrap().is_none());
+            assert!(store
+                .get_worktree("repo-1", "wt-short")
+                .await
+                .unwrap()
+                .is_none());
             assert_eq!(store.list_worktrees("repo-1").await.unwrap().len(), 1);
 
             let evicted = store.evict_expired().await.unwrap();
-            assert_eq!(evicted, vec![("repo-1".to_string(), "wt-short".to_string())]);
+            assert_eq!(
+                evicted,
+                vec![("repo-1".to_string(), "wt-short".to_string())]
+            );
             assert!(store.evict_expired().await.unwrap().is_empty());
 
             // Record collision and audit event.

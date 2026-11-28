@@ -18,9 +18,7 @@ use tonic::{Request, Response, Status, Streaming};
 use wt_radar_proto::pb;
 use wt_radar_proto::pb::hub_broadcast::Payload;
 use wt_radar_proto::pb::hub_sync_service_server::HubSyncService;
-use wt_radar_proto::{
-    now_unix_ms, BusMessage, PubSubBus, StateStore, StoreError, SyncStateDelta,
-};
+use wt_radar_proto::{now_unix_ms, BusMessage, PubSubBus, StateStore, StoreError, SyncStateDelta};
 
 use crate::auth::AuthenticatedIdentity;
 use crate::config::HubMode;

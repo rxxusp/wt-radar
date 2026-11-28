@@ -218,10 +218,7 @@ fn cli_parses_all_subcommands_and_flags() {
     match watch.command {
         Command::Watch(args) => {
             assert_eq!(args.interval_ms, 500);
-            assert_eq!(
-                args.metrics_addr.unwrap().to_string(),
-                "127.0.0.1:9108"
-            );
+            assert_eq!(args.metrics_addr.unwrap().to_string(), "127.0.0.1:9108");
         }
         other => panic!("expected Watch, got {other:?}"),
     }
@@ -498,7 +495,10 @@ async fn unix_socket_ipc_handles_ping_status_check_and_live_subscribe() {
     sub.unsubscribe().await.unwrap();
     ct.cancel();
     server_task.await.unwrap().unwrap();
-    assert!(!sock_path.exists(), "socket should be cleaned up on shutdown");
+    assert!(
+        !sock_path.exists(),
+        "socket should be cleaned up on shutdown"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -863,9 +863,7 @@ fn buffer_to_string(buf: &ratatui::buffer::Buffer) -> String {
 #[tokio::test]
 async fn mcp_tool_handlers_return_valid_json_and_notify_subscribers() {
     use rmcp::handler::server::wrapper::Parameters;
-    use wt_radar_cli::mcp::{
-        ListCollisionsParams, ListCollisionsResponse, ListWorktreesResponse,
-    };
+    use wt_radar_cli::mcp::{ListCollisionsParams, ListCollisionsResponse, ListWorktreesResponse};
 
     let (_dir, engine) = build_fixture_engine();
     let state = McpServerState::new(engine.clone(), None);

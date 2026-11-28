@@ -107,8 +107,9 @@ impl BenchCollisionDetector {
             .local_path
             .as_deref()
             .and_then(|p| self.match_critical_asset(p, policy));
-        let is_critical =
-            local_change.is_critical_asset || peer_change.is_critical_asset || policy_rule.is_some();
+        let is_critical = local_change.is_critical_asset
+            || peer_change.is_critical_asset
+            || policy_rule.is_some();
 
         let (tier, rule_id, severity) = if is_critical {
             let rid = local_change
@@ -205,7 +206,11 @@ impl CollisionDetector for BenchCollisionDetector {
             }
         }
 
-        events.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| b.tier.cmp(&a.tier)));
+        events.sort_by(|a, b| {
+            b.severity
+                .cmp(&a.severity)
+                .then_with(|| b.tier.cmp(&a.tier))
+        });
         events
     }
 }
@@ -237,10 +242,24 @@ impl BenchmarkEngineHook for BenchCollisionDetector {
     }
 }
 
-/// Factory returning the active benchmark engine hook with pre-compiled policy globs.
-/// Step 2 integration can switch this to `wt_radar_core::FourTierDetector` directly.
-pub fn default_engine_hook(policy: &PolicyConfig) -> Box<dyn BenchmarkEngineHook> {
-    Box::new(BenchCollisionDetector::with_policy(policy))
+impl BenchmarkEngineHook for wt_radar_core::FourTierDetector {
+    fn engine_name(&self) -> &'static str {
+        "wt-radar-core/FourTierDetector"
+    }
+
+    fn run_incremental_check(
+        &self,
+        local: &WorktreeState,
+        peers: &[WorktreeState],
+        policy: &PolicyConfig,
+    ) -> Vec<CollisionEvent> {
+        self.detect(local, peers, policy)
+    }
+}
+
+/// Factory returning the active benchmark engine hook backed by `wt_radar_core::FourTierDetector`.
+pub fn default_engine_hook(_policy: &PolicyConfig) -> Box<dyn BenchmarkEngineHook> {
+    Box::new(wt_radar_core::FourTierDetector::new())
 }
 
 #[cfg(test)]
@@ -256,7 +275,11 @@ mod tests {
         let detector = BenchCollisionDetector::with_policy(&policy);
 
         let collisions = detector.detect(&scenario.local, &scenario.peers, &policy);
-        assert_eq!(collisions.len(), 5, "expected 5 synthetic collisions across Tiers 1-4");
+        assert_eq!(
+            collisions.len(),
+            5,
+            "expected 5 synthetic collisions across Tiers 1-4"
+        );
 
         let tiers: HashSet<CollisionTier> = collisions.iter().map(|c| c.tier).collect();
         assert!(tiers.contains(&CollisionTier::Tier1Path));

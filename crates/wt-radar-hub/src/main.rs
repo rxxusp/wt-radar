@@ -31,11 +31,8 @@ async fn main() -> anyhow::Result<()> {
     let runtime = build_runtime(&config).await?;
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
-    let bg_handles = spawn_background_tasks(
-        runtime.reaper,
-        runtime.oidc_validator,
-        shutdown_rx.clone(),
-    );
+    let bg_handles =
+        spawn_background_tasks(runtime.reaper, runtime.oidc_validator, shutdown_rx.clone());
 
     let http_router = http::router(Arc::clone(&runtime.state), prometheus);
     let http_listener = tokio::net::TcpListener::bind(config.http_addr).await?;

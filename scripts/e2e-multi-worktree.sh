@@ -4,7 +4,7 @@
 # Creates an isolated temporary Git repository with 3 worktrees (main, agent-a, agent-b),
 # simulates collisions across all 4 tiers:
 #   - Tier 1 (Path Collision): distant edits in the same file (src/config.rs)
-#   - Tier 2 (Hunk Overlap): overlapping line edits (src/router.rs)
+#   - Tier 2 (Hunk Overlap): overlapping line edits in non-AST file (config/routes.txt)
 #   - Tier 3 (AST Semantic): TypeScript & Rust signature/call collision (src/billing.ts, src/pricing.rs)
 #   - Tier 4 (Critical Asset): concurrent edits to Cargo.lock & db/migrations/001_init.sql
 #
@@ -52,7 +52,7 @@ log() {
 log "Using binary: ${WT_RADAR_BIN}"
 log "Creating temporary git repo at ${MAIN_WT}"
 
-mkdir -p "${MAIN_WT}/src" "${MAIN_WT}/db/migrations"
+mkdir -p "${MAIN_WT}/src" "${MAIN_WT}/config" "${MAIN_WT}/db/migrations"
 git -C "${MAIN_WT}" init -b main >/dev/null
 git -C "${MAIN_WT}" config user.name "wt-radar-e2e"
 git -C "${MAIN_WT}" config user.email "e2e@wt-radar.dev"
@@ -120,18 +120,15 @@ pub const MAX_RETRIES: u32 = 3;
 pub const TIMEOUT_MS: u64 = 5000;
 EOF
 
-# Seed Tier 2 target: overlapping hunk in lines 5-12
-cat > "${MAIN_WT}/src/router.rs" <<'EOF'
-pub fn route_path(path: &str) -> &'static str {
-    match path {
-        "/healthz" => "ok",
-        "/readyz" => "ready",
-        "/v1/orders" => "orders_handler",
-        "/v1/invoices" => "invoices_handler",
-        "/v1/customers" => "customers_handler",
-        _ => "not_found",
-    }
-}
+# Seed Tier 2 target: overlapping hunk in lines 3-6 of a non-AST route table
+cat > "${MAIN_WT}/config/routes.txt" <<'EOF'
+# Service routing table
+/healthz -> ok
+/readyz -> ready
+/v1/orders -> orders_handler
+/v1/invoices -> invoices_handler
+/v1/customers -> customers_handler
+* -> not_found
 EOF
 
 # Seed Tier 3 targets: TypeScript & Rust signature/caller pairs
@@ -198,9 +195,9 @@ git -C "${MAIN_WT}" worktree add -b feat/agent-b "${AGENT_B_WT}" main >/dev/null
 sed -i.bak 's/billing-api/billing-api-v2/' "${AGENT_A_WT}/src/config.rs" && rm -f "${AGENT_A_WT}/src/config.rs.bak"
 sed -i.bak 's/TIMEOUT_MS: u64 = 5000;/TIMEOUT_MS: u64 = 10000;/' "${AGENT_B_WT}/src/config.rs" && rm -f "${AGENT_B_WT}/src/config.rs.bak"
 
-# --- Simulate Tier 2 (Hunk overlap on lines 5-7) ---
-sed -i.bak 's/"orders_handler"/"orders_v2_handler"/' "${AGENT_A_WT}/src/router.rs" && rm -f "${AGENT_A_WT}/src/router.rs.bak"
-sed -i.bak 's/"invoices_handler"/"invoices_v2_handler"/' "${AGENT_B_WT}/src/router.rs" && rm -f "${AGENT_B_WT}/src/router.rs.bak"
+# --- Simulate Tier 2 (Hunk overlap on adjacent lines 4-5) ---
+sed -i.bak 's/orders_handler/orders_v2_handler/' "${AGENT_A_WT}/config/routes.txt" && rm -f "${AGENT_A_WT}/config/routes.txt.bak"
+sed -i.bak 's/invoices_handler/invoices_v2_handler/' "${AGENT_B_WT}/config/routes.txt" && rm -f "${AGENT_B_WT}/config/routes.txt.bak"
 
 # --- Simulate Tier 3 (AST semantic signature + call collision in TS & Rust) ---
 cat > "${AGENT_A_WT}/src/billing.ts" <<'EOF'

@@ -79,12 +79,12 @@ wt-radar tui               # open live interactive dashboard
 
 `wt-radar` enforces hard local resource budgets (`< 30 MB` RSS, `< 1%` CPU, `< 50 ms` incremental check) using pure-Rust `gix` (no `git` CLI subprocesses), native OS filesystem watchers (`notify`) with adaptive burst shedding, and embedded Tree-sitter parsers.
 
-| Benchmark Metric (100,000-File Monorepo, 20 Active Worktrees) | Engineering Budget | Measured (`wt-radar-bench` v1.0.0) | Status |
+| Benchmark Metric (100,000-File Monorepo, 20 Active Worktrees) | Engineering Budget | Measured (`wt-radar-core/FourTierDetector`, macOS/aarch64) | Status |
 | :--- | :---: | :---: | :---: |
-| Incremental collision detection latency (p95) | `< 50 ms` | _Pending Step 2 CI capture_ | Budget enforced in CI |
-| Steady-state daemon memory footprint (RSS) | `< 30 MB` | _Pending Step 2 CI capture_ | Budget enforced in CI |
-| Idle / steady-state CPU utilization | `< 1.0%` | _Pending Step 2 CI capture_ | Budget enforced in CI |
-| 100k-path salted BLAKE3 hashing throughput | `> 250k paths/sec` | _Pending Step 2 CI capture_ | Budget enforced in CI |
+| Incremental collision detection latency (p50 / p95 / p99) | `< 50.0 ms` | `0.025 ms` / `0.026 ms` / `0.026 ms` | PASS |
+| Live process memory footprint (100k index + 20 worktrees RSS) | `< 30.0 MB` | `12.28 MB` (`3.81 MB` compact index heap) | PASS |
+| 100k-file monorepo index build time | — | `29.44 ms` | INFO |
+| 100k-path salted BLAKE3 hashing throughput (hex / raw) | `> 250k paths/sec` | `3,452,780 paths/s` (`28.96 ms`) / `3,396,282 paths/s` | PASS |
 
 Reproduce locally at any time:
 

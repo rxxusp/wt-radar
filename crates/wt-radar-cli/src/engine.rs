@@ -80,18 +80,108 @@ pub trait EngineBackend: Send + Sync {
     fn hasher(&self) -> &SaltedHasher;
 }
 
-/// Version of the linked `wt-radar-core` crate (verified for Step 2 integration).
+/// Version of the linked `wt-radar-core` crate.
 pub fn core_crate_version() -> &'static str {
     wt_radar_core::crate_version()
 }
 
-/// Open the default engine backend for `path`.
-///
-/// Step 2 integration hook: replace `LocalFallbackEngine::discover(path)` with a
-/// thin `RadarEngine` adapter once `wt-radar-core` is merged into the workspace.
+impl From<wt_radar_core::ScanReport> for ScanSnapshot {
+    fn from(report: wt_radar_core::ScanReport) -> Self {
+        Self {
+            repo_hash: report.repo_hash,
+            worktrees: report.worktrees,
+            collisions: report.collisions,
+            degraded_ast: report.degraded_ast,
+            scan_duration_ms: report.scan_duration_ms,
+            rss_bytes: report.rss_bytes,
+        }
+    }
+}
+
+/// Production [`EngineBackend`] adapter backed by `wt_radar_core::RadarEngine`
+/// (pure-Rust `gix` worktree discovery, 4-tier Tree-sitter AST collision engine,
+/// and RSS resource guard).
+pub struct CoreEngineAdapter {
+    inner: wt_radar_core::RadarEngine,
+}
+
+impl CoreEngineAdapter {
+    /// Wrap a discovered [`wt_radar_core::RadarEngine`].
+    pub fn new(inner: wt_radar_core::RadarEngine) -> Self {
+        Self { inner }
+    }
+
+    /// Discover the Git repository enclosing `path` and construct a [`CoreEngineAdapter`].
+    pub fn discover(path: &Path) -> Result<Self> {
+        let engine = wt_radar_core::RadarEngine::discover(path).with_context(|| {
+            format!(
+                "failed to initialize wt-radar-core engine at {}",
+                path.display()
+            )
+        })?;
+        Ok(Self::new(engine))
+    }
+
+    /// Access the underlying [`wt_radar_core::RadarEngine`].
+    pub fn inner(&self) -> &wt_radar_core::RadarEngine {
+        &self.inner
+    }
+}
+
+impl EngineBackend for CoreEngineAdapter {
+    fn scan_once(&self) -> Result<ScanSnapshot> {
+        self.inner
+            .scan_once()
+            .map(ScanSnapshot::from)
+            .map_err(anyhow::Error::from)
+    }
+
+    fn scan_with_remote(&self, remote_peers: &[WorktreeState]) -> Result<ScanSnapshot> {
+        let report = self.inner.scan_with_remote(remote_peers)?;
+        let mut snapshot = ScanSnapshot::from(report);
+        let mut seen: HashSet<String> = snapshot
+            .worktrees
+            .iter()
+            .map(|w| w.worktree_id.clone())
+            .collect();
+        for peer in remote_peers {
+            if peer.repo_hash == snapshot.repo_hash && seen.insert(peer.worktree_id.clone()) {
+                snapshot.worktrees.push(peer.clone());
+            }
+        }
+        Ok(snapshot)
+    }
+
+    fn check_file(
+        &self,
+        file_path: &Path,
+        remote_peers: &[WorktreeState],
+    ) -> Result<Vec<CollisionEvent>> {
+        self.inner
+            .check_file(file_path, remote_peers)
+            .map_err(anyhow::Error::from)
+    }
+
+    fn policy(&self) -> &PolicyConfig {
+        self.inner.policy()
+    }
+
+    fn repo_root(&self) -> &Path {
+        self.inner.repo_root()
+    }
+
+    fn repo_hash(&self) -> &str {
+        self.inner.repo_hash()
+    }
+
+    fn hasher(&self) -> &SaltedHasher {
+        self.inner.hasher()
+    }
+}
+
+/// Open the default production engine backend (`wt_radar_core::RadarEngine`) for `path`.
 pub fn open_default_engine(path: &Path) -> Result<Arc<dyn EngineBackend>> {
-    let _ = core_crate_version();
-    Ok(Arc::new(LocalFallbackEngine::discover(path)?))
+    Ok(Arc::new(CoreEngineAdapter::discover(path)?))
 }
 
 /// Read current process resident set size (RSS) in bytes.
@@ -362,7 +452,11 @@ impl EngineBackend for LocalFallbackEngine {
             }
         }
 
-        matched.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| b.tier.cmp(&a.tier)));
+        matched.sort_by(|a, b| {
+            b.severity
+                .cmp(&a.severity)
+                .then_with(|| b.tier.cmp(&a.tier))
+        });
         Ok(matched)
     }
 
@@ -494,7 +588,11 @@ pub fn detect_collisions_across_worktrees(
         }
     }
 
-    events.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| b.tier.cmp(&a.tier)));
+    events.sort_by(|a, b| {
+        b.severity
+            .cmp(&a.severity)
+            .then_with(|| b.tier.cmp(&a.tier))
+    });
     events
 }
 

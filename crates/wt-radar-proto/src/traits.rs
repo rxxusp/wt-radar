@@ -45,7 +45,8 @@ pub trait StateStore: Send + Sync {
     ) -> Result<u64, StoreError>;
 
     /// Remove a worktree explicitly. Returns `true` if the entry existed.
-    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str) -> Result<bool, StoreError>;
+    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str)
+        -> Result<bool, StoreError>;
 
     /// Fetch a non-expired worktree state.
     async fn get_worktree(
@@ -146,7 +147,11 @@ impl StateStore for InMemoryStateStore {
         }
     }
 
-    async fn remove_worktree(&self, repo_hash: &str, worktree_id: &str) -> Result<bool, StoreError> {
+    async fn remove_worktree(
+        &self,
+        repo_hash: &str,
+        worktree_id: &str,
+    ) -> Result<bool, StoreError> {
         let mut guard = self.entries.write().await;
         Ok(guard
             .remove(&(repo_hash.to_string(), worktree_id.to_string()))
@@ -425,17 +430,31 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(60)).await;
 
         // Read paths automatically hide expired entries.
-        assert!(store.get_worktree("repo-1", "wt-short").await.unwrap().is_none());
-        assert!(store.get_worktree("repo-1", "wt-long").await.unwrap().is_some());
+        assert!(store
+            .get_worktree("repo-1", "wt-short")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(store
+            .get_worktree("repo-1", "wt-long")
+            .await
+            .unwrap()
+            .is_some());
         assert_eq!(store.list_worktrees("repo-1").await.unwrap().len(), 1);
 
         // Eviction reports the expired worktree and cleans up internal map state.
         let evicted = store.evict_expired().await.unwrap();
-        assert_eq!(evicted, vec![("repo-1".to_string(), "wt-short".to_string())]);
+        assert_eq!(
+            evicted,
+            vec![("repo-1".to_string(), "wt-short".to_string())]
+        );
         assert!(store.evict_expired().await.unwrap().is_empty());
 
         // Renewing an evicted worktree fails with NotFound.
-        let err = store.renew_lease("repo-1", "wt-short", 60).await.unwrap_err();
+        let err = store
+            .renew_lease("repo-1", "wt-short", 60)
+            .await
+            .unwrap_err();
         assert!(matches!(err, StoreError::NotFound { .. }));
 
         // list_all_worktrees and remove_worktree behave consistently.

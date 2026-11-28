@@ -18,11 +18,7 @@ pub struct LeaseReaper {
 }
 
 impl LeaseReaper {
-    pub fn new(
-        store: Arc<dyn StateStore>,
-        pubsub: Arc<dyn PubSubBus>,
-        interval: Duration,
-    ) -> Self {
+    pub fn new(store: Arc<dyn StateStore>, pubsub: Arc<dyn PubSubBus>, interval: Duration) -> Self {
         Self {
             store,
             pubsub,
@@ -118,17 +114,16 @@ mod tests {
         let mut rx = pubsub.subscribe("repo-alpha").await.unwrap();
 
         store
-            .upsert_worktree_with_ttl(make_wt("repo-alpha", "wt-expiring"), Duration::from_millis(25))
+            .upsert_worktree_with_ttl(
+                make_wt("repo-alpha", "wt-expiring"),
+                Duration::from_millis(25),
+            )
             .await;
         store
             .upsert_worktree_with_ttl(make_wt("repo-alpha", "wt-alive"), Duration::from_secs(60))
             .await;
 
-        let reaper = LeaseReaper::new(
-            store.clone(),
-            pubsub.clone(),
-            Duration::from_millis(20),
-        );
+        let reaper = LeaseReaper::new(store.clone(), pubsub.clone(), Duration::from_millis(20));
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let handle = tokio::spawn(reaper.run(shutdown_rx));
