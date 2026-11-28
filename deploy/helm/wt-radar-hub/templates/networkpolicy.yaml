@@ -17,15 +17,15 @@ spec:
         - protocol: TCP
           port: {{ .Values.hub.grpcPort }}
       {{- if or .Values.networkPolicy.ingressPodSelector .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- $peer := dict }}
+      {{- if .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- $_ := set $peer "namespaceSelector" .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- end }}
+      {{- if .Values.networkPolicy.ingressPodSelector }}
+      {{- $_ := set $peer "podSelector" .Values.networkPolicy.ingressPodSelector }}
+      {{- end }}
       from:
-        - {{- if .Values.networkPolicy.ingressNamespaceSelector }}
-          namespaceSelector:
-            {{- toYaml .Values.networkPolicy.ingressNamespaceSelector | nindent 12 }}
-          {{- end }}
-          {{- if .Values.networkPolicy.ingressPodSelector }}
-          podSelector:
-            {{- toYaml .Values.networkPolicy.ingressPodSelector | nindent 12 }}
-          {{- end }}
+        - {{ toYaml $peer | nindent 10 | trim }}
       {{- end }}
     - ports:
         - protocol: TCP

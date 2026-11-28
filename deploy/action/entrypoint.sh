@@ -56,7 +56,7 @@ resolve_binary() {
   esac
 
   tmp_dir="$(mktemp -d)"
-  url="https://github.com/wt-radar/wt-radar/releases/download/v${WT_RADAR_VERSION}/wt-radar-${target}.tar.xz"
+  url="https://github.com/wt-radar/wt-radar/releases/download/v${WT_RADAR_VERSION}/wt-radar-cli-${target}.tar.xz"
   echo "Downloading wt-radar v${WT_RADAR_VERSION} from ${url}..." >&2
   curl -fsSL "${url}" | tar -xJf - -C "${tmp_dir}"
   local found

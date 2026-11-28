@@ -6,7 +6,7 @@
 ARG RUST_VERSION=1.85
 ARG DISTROLESS_TAG=nonroot
 
-FROM --platform=$BUILDPLATFORM rust:${RUST_VERSION}-bookworm AS builder
+FROM rust:${RUST_VERSION}-bookworm AS builder
 
 WORKDIR /src
 
