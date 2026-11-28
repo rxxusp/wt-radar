@@ -8,9 +8,38 @@ authors.workspace = true
 repository.workspace = true
 description = "CLI, daemon, TUI, and MCP server binary for wt-radar"
 
+[lib]
+name = "wt_radar_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "wt-radar"
 path = "src/main.rs"
 
 [dependencies]
+wt-radar-proto = { workspace = true }
 wt-radar-core = { workspace = true }
+
+anyhow = { workspace = true }
+axum = { workspace = true }
+clap = { workspace = true }
+crossterm = { workspace = true }
+futures = { workspace = true }
+libc = "0.2"
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+ratatui = { workspace = true }
+rmcp = { version = "3.12", default-features = false, features = ["base64", "macros", "server", "transport-io", "transport-streamable-http-server"] }
+schemars = "1.2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+tokio-util = "0.7"
+tonic = { workspace = true, features = ["tls", "tls-roots"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
