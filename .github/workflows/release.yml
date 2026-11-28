@@ -42,7 +42,7 @@ jobs:
       - name: Install cargo-dist
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf \
-            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+            https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Generate cargo-dist plan
@@ -114,7 +114,7 @@ jobs:
         shell: bash
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf \
-            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+            https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Build local artifacts with cargo-dist
@@ -152,7 +152,7 @@ jobs:
       - name: Install cargo-dist and cargo-cyclonedx
         run: |
           curl --proto '=https' --tlsv1.2 -LsSf \
-            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+            https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.sh | sh
           cargo install --locked cargo-cyclonedx
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 

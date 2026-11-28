@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
 description = "Zero-code team synchronization gRPC hub server for wt-radar"
 
 [lib]
