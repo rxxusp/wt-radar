@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    service: wt-radar
+
+scrape_configs:
+  - job_name: wt-radar-hub
+    metrics_path: /metrics
+    scrape_interval: 5s
+    static_configs:
+      - targets:
+          - wt-radar-hub:9090
+        labels:
+          component: coordination-hub
+
+  - job_name: prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - localhost:9090

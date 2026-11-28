@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "wt-radar-hub.fullname" . }}-config
+  labels:
+    {{- include "wt-radar-hub.labels" . | nindent 4 }}
+data:
+  WT_RADAR_HUB_MODE: {{ .Values.hub.mode | quote }}
+  WT_RADAR_HUB_GRPC_ADDR: {{ printf "0.0.0.0:%v" .Values.hub.grpcPort | quote }}
+  WT_RADAR_HUB_HTTP_ADDR: {{ printf "0.0.0.0:%v" .Values.hub.httpPort | quote }}
+  WT_RADAR_HUB_STORAGE: {{ .Values.hub.storage.backend | quote }}
+  {{- if eq .Values.hub.storage.backend "sqlite" }}
+  WT_RADAR_HUB_SQLITE_PATH: {{ .Values.hub.storage.sqlitePath | quote }}
+  {{- end }}
+  WT_RADAR_HUB_PUBSUB: {{ .Values.hub.pubsub.backend | quote }}
+  {{- if and (eq .Values.hub.pubsub.backend "nats") .Values.hub.pubsub.natsUrl }}
+  WT_RADAR_HUB_NATS_URL: {{ .Values.hub.pubsub.natsUrl | quote }}
+  {{- end }}
+  {{- if and (eq .Values.hub.pubsub.backend "redis") .Values.hub.pubsub.redisUrl }}
+  WT_RADAR_HUB_REDIS_URL: {{ .Values.hub.pubsub.redisUrl | quote }}
+  {{- end }}
+  WT_RADAR_HUB_LEASE_TTL_SECS: {{ .Values.hub.leaseTtlSecs | quote }}
+  WT_RADAR_HUB_REAPER_INTERVAL_SECS: {{ .Values.hub.reaperIntervalSecs | quote }}
+  WT_RADAR_HUB_AUTH_MODE: {{ .Values.hub.auth.mode | quote }}
+  {{- if eq .Values.hub.auth.mode "mtls" }}
+  WT_RADAR_HUB_TLS_CERT: {{ printf "%s/%s" .Values.hub.auth.tls.mountPath .Values.hub.auth.tls.certFile | quote }}
+  WT_RADAR_HUB_TLS_KEY: {{ printf "%s/%s" .Values.hub.auth.tls.mountPath .Values.hub.auth.tls.keyFile | quote }}
+  WT_RADAR_HUB_TLS_CLIENT_CA: {{ printf "%s/%s" .Values.hub.auth.tls.mountPath .Values.hub.auth.tls.clientCaFile | quote }}
+  {{- end }}
+  {{- if eq .Values.hub.auth.mode "oidc" }}
+  {{- if .Values.hub.auth.oidc.issuer }}
+  WT_RADAR_HUB_OIDC_ISSUER: {{ .Values.hub.auth.oidc.issuer | quote }}
+  {{- end }}
+  {{- if .Values.hub.auth.oidc.audience }}
+  WT_RADAR_HUB_OIDC_AUDIENCE: {{ .Values.hub.auth.oidc.audience | quote }}
+  {{- end }}
+  {{- if .Values.hub.auth.oidc.jwksUrl }}
+  WT_RADAR_HUB_OIDC_JWKS_URL: {{ .Values.hub.auth.oidc.jwksUrl | quote }}
+  {{- end }}
+  {{- end }}
+  WT_RADAR_HUB_LOG_FORMAT: {{ .Values.hub.logFormat | quote }}
+  RUST_LOG: {{ .Values.hub.rustLog | quote }}
+  {{- if .Values.hub.otlpEndpoint }}
+  WT_RADAR_HUB_OTLP_ENDPOINT: {{ .Values.hub.otlpEndpoint | quote }}
+  {{- end }}

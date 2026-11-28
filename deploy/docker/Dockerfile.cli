@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage distroless build for wt-radar CLI / CI sidecar / MCP daemon
+# Build from repository root:
+#   docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/wt-radar/wt-radar:1.0.0 .
+
+ARG RUST_VERSION=1.85
+ARG DISTROLESS_TAG=nonroot
+
+FROM rust:${RUST_VERSION}-bookworm AS builder
+
+WORKDIR /src
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    protobuf-compiler \
+    pkg-config \
+    libssl-dev \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace manifests first for layer caching
+COPY Cargo.toml Cargo.lock ./
+COPY crates/wt-radar-proto/Cargo.toml crates/wt-radar-proto/Cargo.toml
+COPY crates/wt-radar-core/Cargo.toml crates/wt-radar-core/Cargo.toml
+COPY crates/wt-radar-cli/Cargo.toml crates/wt-radar-cli/Cargo.toml
+COPY crates/wt-radar-hub/Cargo.toml crates/wt-radar-hub/Cargo.toml
+COPY benches/Cargo.toml benches/Cargo.toml
+
+# Copy workspace sources
+COPY crates ./crates
+COPY benches ./benches
+COPY .wtradar.toml ./.wtradar.toml
+
+# Build release CLI binary
+RUN cargo build --release --locked -p wt-radar-cli --bin wt-radar \
+    && strip /src/target/release/wt-radar \
+    && mkdir -p /workspace /tmp/wt-radar-tmp \
+    && chown -R 65532:65532 /workspace /tmp/wt-radar-tmp
+
+# Minimal distroless runtime image (non-root UID 65532)
+FROM gcr.io/distroless/cc-debian12:${DISTROLESS_TAG} AS runtime
+
+LABEL org.opencontainers.image.title="wt-radar" \
+      org.opencontainers.image.description="Real-time Git worktree & AI coding agent collision radar CLI/daemon" \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+      org.opencontainers.image.source="https://github.com/wt-radar/wt-radar" \
+      org.opencontainers.image.documentation="https://github.com/wt-radar/wt-radar/blob/main/README.md" \
+      org.opencontainers.image.vendor="wt-radar"
+
+COPY --from=builder /src/target/release/wt-radar /usr/local/bin/wt-radar
+COPY --from=builder --chown=65532:65532 /workspace /workspace
+COPY --from=builder --chown=65532:65532 /tmp/wt-radar-tmp /tmp
+
+USER 65532:65532
+
+WORKDIR /workspace
+
+ENV RUST_LOG="warn,wt_radar_cli=info"
+
+# Optional MCP Streamable HTTP default port when invoked with `mcp --transport http`
+EXPOSE 3849
+
+ENTRYPOINT ["/usr/local/bin/wt-radar"]
+CMD ["status"]

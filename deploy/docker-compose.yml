@@ -1,0 +1,115 @@
+# wt-radar 60-Second Self-Hosted Stack (Team Box Profile: 1-50 developers)
+# Zero external database dependencies: embedded SQLite WAL + in-memory PubSub + Prometheus + Grafana
+#
+# Quick start:
+#   docker compose -f deploy/docker-compose.yml up -d
+#   Hub gRPC:    localhost:50051
+#   Hub Metrics: http://localhost:9090/metrics  (/healthz, /readyz, /api/v1/cluster)
+#   Prometheus:  http://localhost:9091
+#   Grafana:     http://localhost:3000  (admin / admin, anonymous viewer enabled)
+
+name: wt-radar-team
+
+services:
+  wt-radar-hub:
+    image: ghcr.io/wt-radar/wt-radar-hub:1.0.0
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile.hub
+    container_name: wt-radar-hub
+    restart: unless-stopped
+    command:
+      - "--mode"
+      - "team"
+      - "--grpc-addr"
+      - "0.0.0.0:50051"
+      - "--http-addr"
+      - "0.0.0.0:9090"
+      - "--storage"
+      - "sqlite"
+      - "--sqlite-path"
+      - "/var/lib/wt-radar/hub.db"
+      - "--pubsub"
+      - "memory"
+      - "--lease-ttl-secs"
+      - "60"
+      - "--reaper-interval-secs"
+      - "5"
+      - "--auth-mode"
+      - "${WT_RADAR_HUB_AUTH_MODE:-none}"
+      - "--log-format"
+      - "json"
+    environment:
+      WT_RADAR_HUB_GRPC_ADDR: "0.0.0.0:50051"
+      WT_RADAR_HUB_HTTP_ADDR: "0.0.0.0:9090"
+      WT_RADAR_HUB_MODE: "team"
+      WT_RADAR_HUB_STORAGE: "sqlite"
+      WT_RADAR_HUB_SQLITE_PATH: "/var/lib/wt-radar/hub.db"
+      WT_RADAR_HUB_PUBSUB: "memory"
+      WT_RADAR_HUB_LEASE_TTL_SECS: "${WT_RADAR_HUB_LEASE_TTL_SECS:-60}"
+      WT_RADAR_HUB_REAPER_INTERVAL_SECS: "${WT_RADAR_HUB_REAPER_INTERVAL_SECS:-5}"
+      WT_RADAR_HUB_AUTH_MODE: "${WT_RADAR_HUB_AUTH_MODE:-none}"
+      WT_RADAR_HUB_LOG_FORMAT: "json"
+      RUST_LOG: "${RUST_LOG:-info,wt_radar_hub=info}"
+    ports:
+      - "${WT_RADAR_GRPC_PORT:-50051}:50051"
+      - "${WT_RADAR_HTTP_PORT:-9090}:9090"
+    volumes:
+      - wt_radar_data:/var/lib/wt-radar
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,uid=65532,gid=65532
+    networks:
+      - wt-radar-net
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: wt-radar-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "${WT_RADAR_PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - wt_radar_prometheus:/prometheus
+    depends_on:
+      - wt-radar-hub
+    networks:
+      - wt-radar-net
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: wt-radar-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: "/var/lib/grafana/dashboards/wt-radar-hub.json"
+    ports:
+      - "${WT_RADAR_GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - wt_radar_grafana:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - wt-radar-net
+
+volumes:
+  wt_radar_data:
+  wt_radar_prometheus:
+  wt_radar_grafana:
+
+networks:
+  wt-radar-net:
+    driver: bridge

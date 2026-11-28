@@ -1,0 +1,72 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "wt-radar-hub.fullname" . }}
+  labels:
+    {{- include "wt-radar-hub.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wt-radar-hub.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.hub.grpcPort }}
+      {{- if or .Values.networkPolicy.ingressPodSelector .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- $peer := dict }}
+      {{- if .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- $_ := set $peer "namespaceSelector" .Values.networkPolicy.ingressNamespaceSelector }}
+      {{- end }}
+      {{- if .Values.networkPolicy.ingressPodSelector }}
+      {{- $_ := set $peer "podSelector" .Values.networkPolicy.ingressPodSelector }}
+      {{- end }}
+      from:
+        - {{ toYaml $peer | nindent 10 | trim }}
+      {{- end }}
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.hub.httpPort }}
+      {{- if .Values.networkPolicy.prometheusNamespaceSelector }}
+      from:
+        - namespaceSelector:
+            {{- toYaml .Values.networkPolicy.prometheusNamespaceSelector | nindent 12 }}
+      {{- end }}
+  egress:
+    {{- if .Values.networkPolicy.egress.allowDns }}
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+    {{- if .Values.networkPolicy.egress.backendPorts }}
+    - to:
+        {{- if .Values.networkPolicy.egress.blockInternet }}
+        {{- range .Values.networkPolicy.egress.allowedPrivateCidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- else }}
+        - namespaceSelector: {}
+        {{- end }}
+      ports:
+        {{- range .Values.networkPolicy.egress.backendPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- if and .Values.networkPolicy.egress.allowHttpsEgress (not .Values.networkPolicy.egress.blockInternet) }}
+    - ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+{{- end }}

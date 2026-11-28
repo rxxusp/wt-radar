@@ -1,0 +1,22 @@
+apiVersion: v2
+name: wt-radar-hub
+description: Self-hosted, zero-code real-time Git worktree collision coordination hub for wt-radar
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/wt-radar/wt-radar
+sources:
+  - https://github.com/wt-radar/wt-radar
+keywords:
+  - git
+  - worktree
+  - collision-detection
+  - ai-agents
+  - grpc
+  - mcp
+maintainers:
+  - name: wt-radar maintainers
+    url: https://github.com/wt-radar/wt-radar
+annotations:
+  artifacthub.io/license: Apache-2.0 OR MIT
+  artifacthub.io/category: developer-tools

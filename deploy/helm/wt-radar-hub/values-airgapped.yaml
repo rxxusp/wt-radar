@@ -1,0 +1,105 @@
+# Air-Gapped / Regulated Environment Override Values for wt-radar-hub
+# Usage:
+#   helm upgrade --install wt-radar-hub deploy/helm/wt-radar-hub \
+#     -f deploy/helm/wt-radar-hub/values.yaml \
+#     -f deploy/helm/wt-radar-hub/values-airgapped.yaml \
+#     --namespace wt-radar --create-namespace
+#
+# Zero outbound internet access:
+# - Pulls exclusively from an internal mirror registry pinned by immutable SHA-256 digest
+# - Enforces mutual TLS (mTLS) using an internal PKI Kubernetes Secret
+# - Configures internal OIDC issuer / JWKS endpoint (no public IdP calls)
+# - Applies strict egress NetworkPolicy blocking all outbound internet calls
+
+replicaCount: 3
+
+image:
+  repository: registry.internal.corp/platform/wt-radar-hub
+  pullPolicy: IfNotPresent
+  tag: "1.0.0"
+  # Replace with the verified SHA-256 digest imported into your internal mirror registry
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+imagePullSecrets:
+  - name: internal-registry-credentials
+
+hub:
+  mode: fleet
+  leaseTtlSecs: 60
+  reaperIntervalSecs: 5
+  logFormat: json
+  # Internal OpenTelemetry collector inside the air-gapped cluster (optional)
+  otlpEndpoint: "http://otel-collector.observability.svc.cluster.local:4317"
+
+  storage:
+    backend: postgres
+    existingSecret: wt-radar-hub-db-credentials
+    databaseUrl: ""
+
+  pubsub:
+    backend: nats
+    natsUrl: "nats://nats.wt-radar.svc.cluster.local:4222"
+    redisUrl: ""
+
+  auth:
+    # Enforce mutual TLS with internal CA; switch to "oidc" to validate internal IdP JWTs
+    mode: mtls
+    tls:
+      existingSecret: wt-radar-hub-internal-mtls-pki
+      mountPath: /etc/wt-radar/tls
+      certFile: tls.crt
+      keyFile: tls.key
+      clientCaFile: ca.crt
+    oidc:
+      issuer: "https://idp.corp.internal/realms/engineering"
+      audience: "wt-radar-hub"
+      jwksUrl: "https://idp.corp.internal/realms/engineering/protocol/openid-connect/certs"
+
+  # Disable external SaaS webhooks in air-gapped deployments
+  webhooks:
+    existingSecret: ""
+    slackUrl: ""
+    discordUrl: ""
+    mattermostUrl: ""
+
+ingress:
+  enabled: true
+  className: internal-nginx
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: "GRPC"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "on"
+    nginx.ingress.kubernetes.io/auth-tls-secret: "wt-radar/wt-radar-hub-internal-mtls-pki"
+  hosts:
+    - host: wt-radar-hub.corp.internal
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: wt-radar-hub-internal-mtls-pki
+      hosts:
+        - wt-radar-hub.corp.internal
+
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    matchLabels:
+      wt-radar.io/access: allowed
+  prometheusNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: monitoring
+  egress:
+    allowDns: true
+    # Strict air-gap: block ALL public internet egress (no 0.0.0.0/0, no external HTTPS webhooks)
+    blockInternet: true
+    allowHttpsEgress: false
+    allowedPrivateCidrs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    backendPorts:
+      - 5432 # Internal PostgreSQL
+      - 6379 # Internal Valkey
+      - 4222 # Internal NATS
+      - 4317 # Internal OTLP collector
+      - 443  # Internal IdP JWKS within private CIDR only

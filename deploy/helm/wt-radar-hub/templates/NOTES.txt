@@ -1,0 +1,23 @@
+wt-radar-hub v{{ .Chart.AppVersion }} has been deployed!
+
+Mode:          {{ .Values.hub.mode }}
+Storage:       {{ .Values.hub.storage.backend }}
+PubSub:        {{ .Values.hub.pubsub.backend }}
+Auth Mode:     {{ .Values.hub.auth.mode }}
+Lease TTL:     {{ .Values.hub.leaseTtlSecs }}s
+
+Endpoints (in-cluster):
+  gRPC Sync:   {{ include "wt-radar-hub.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.grpcPort }}
+  HTTP Health: http://{{ include "wt-radar-hub.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.httpPort }}/healthz
+  Metrics:     http://{{ include "wt-radar-hub.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.httpPort }}/metrics
+
+Verify deployment health:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "wt-radar-hub.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "wt-radar-hub.fullname" . }} 9090:{{ .Values.service.httpPort }}
+  curl -sf http://127.0.0.1:9090/readyz
+
+Connect developer workstations via `.wtradar.toml`:
+  [hub]
+  enabled = true
+  endpoint = "https://{{ if .Values.ingress.enabled }}{{ (index .Values.ingress.hosts 0).host }}{{ else }}{{ include "wt-radar-hub.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.grpcPort }}{{ end }}"
+  lease_ttl_secs = {{ .Values.hub.leaseTtlSecs }}

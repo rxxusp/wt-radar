@@ -1,0 +1,90 @@
+name: "wt-radar Conflict Risk Check"
+description: "Run wt-radar pre-merge collision risk checks, emit SARIF 2.1.0 for GitHub Code Scanning, and post a concise PR collision summary."
+author: "wt-radar contributors"
+
+branding:
+  icon: "radio"
+  color: "orange"
+
+inputs:
+  path:
+    description: "Repository or worktree directory to inspect."
+    required: false
+    default: "."
+  fail-on-severity:
+    description: "Minimum collision severity that fails the workflow step (info, warn, or block)."
+    required: false
+    default: "block"
+  hub-url:
+    description: "Optional wt-radar-hub gRPC endpoint for cross-team collision checks."
+    required: false
+    default: ""
+  sarif-file:
+    description: "Output path for the generated SARIF 2.1.0 report."
+    required: false
+    default: "wt-radar.sarif"
+  upload-sarif:
+    description: "Upload the SARIF 2.1.0 report to GitHub Code Scanning via github/codeql-action/upload-sarif@v3."
+    required: false
+    default: "true"
+  comment-pr:
+    description: "Post or update a concise PR summary comment table when running on a pull_request event."
+    required: false
+    default: "true"
+  wt-radar-version:
+    description: "wt-radar release version to download if wt-radar is not already installed on PATH."
+    required: false
+    default: "1.0.0"
+  wt-radar-bin:
+    description: "Optional explicit path to a pre-installed wt-radar binary."
+    required: false
+    default: ""
+  github-token:
+    description: "GitHub token used to post pull request summary comments."
+    required: false
+    default: "${{ github.token }}"
+
+outputs:
+  sarif-file:
+    description: "Path to the generated SARIF 2.1.0 file."
+    value: ${{ steps.scan.outputs.sarif_file }}
+  collision-count:
+    description: "Total number of collisions detected."
+    value: ${{ steps.scan.outputs.collision_count }}
+  max-severity:
+    description: "Highest collision severity detected (none, info, warn, or block)."
+    value: ${{ steps.scan.outputs.max_severity }}
+  exit-code:
+    description: "Enforcement exit code (0 = passed threshold, 1 = failed threshold)."
+    value: ${{ steps.scan.outputs.exit_code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run wt-radar collision check
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON_SEVERITY: ${{ inputs.fail-on-severity }}
+        INPUT_HUB_URL: ${{ inputs.hub-url }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_COMMENT_PR: ${{ inputs.comment-pr }}
+        INPUT_WT_RADAR_VERSION: ${{ inputs.wt-radar-version }}
+        INPUT_WT_RADAR_BIN: ${{ inputs.wt-radar-bin }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/deploy/action/entrypoint.sh"
+
+    - name: Upload SARIF report to GitHub Code Scanning
+      if: always() && inputs.upload-sarif == 'true' && steps.scan.outputs.sarif_exists == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif_file }}
+        category: wt-radar
+
+    - name: Enforce severity threshold
+      if: steps.scan.outputs.should_fail == 'true'
+      shell: bash
+      run: |
+        echo "::error title=wt-radar collision threshold exceeded::Detected ${{ steps.scan.outputs.collision_count }} collision(s) (max severity: ${{ steps.scan.outputs.max_severity }}, threshold: ${{ inputs.fail-on-severity }})."
+        exit 1

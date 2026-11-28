@@ -1,0 +1,14 @@
+# Docker build context exclusions (copy or symlink to repo root when building locally,
+# or reference via BuildKit Dockerfile.<name>.dockerignore convention).
+.git
+.worktrees
+target
+extensions
+docs
+scripts
+.github
+node_modules
+*.vsix
+*.log
+.DS_Store
+Thumbs.db

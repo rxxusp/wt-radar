@@ -1,0 +1,145 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "wt-radar-hub.fullname" . }}
+  labels:
+    {{- include "wt-radar-hub.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "wt-radar-hub.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "wt-radar-hub.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "wt-radar-hub.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: wt-radar-hub
+          image: {{ include "wt-radar-hub.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.hub.grpcPort }}
+              protocol: TCP
+            - name: http
+              containerPort: {{ .Values.hub.httpPort }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "wt-radar-hub.fullname" . }}-config
+          env:
+            {{- if eq .Values.hub.storage.backend "postgres" }}
+            - name: WT_RADAR_HUB_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wt-radar-hub.secretName" . }}
+                  key: database-url
+            {{- end }}
+            {{- if or .Values.hub.webhooks.existingSecret .Values.hub.webhooks.slackUrl }}
+            - name: WT_RADAR_HUB_WEBHOOK_SLACK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-secrets" (include "wt-radar-hub.fullname" .)) .Values.hub.webhooks.existingSecret }}
+                  key: slack-url
+                  optional: true
+            {{- end }}
+            {{- if or .Values.hub.webhooks.existingSecret .Values.hub.webhooks.discordUrl }}
+            - name: WT_RADAR_HUB_WEBHOOK_DISCORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-secrets" (include "wt-radar-hub.fullname" .)) .Values.hub.webhooks.existingSecret }}
+                  key: discord-url
+                  optional: true
+            {{- end }}
+            {{- if or .Values.hub.webhooks.existingSecret .Values.hub.webhooks.mattermostUrl }}
+            - name: WT_RADAR_HUB_WEBHOOK_MATTERMOST
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-secrets" (include "wt-radar-hub.fullname" .)) .Values.hub.webhooks.existingSecret }}
+                  key: mattermost-url
+                  optional: true
+            {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if eq .Values.hub.storage.backend "sqlite" }}
+            - name: sqlite-data
+              mountPath: /var/lib/wt-radar
+            {{- end }}
+            {{- if and (eq .Values.hub.auth.mode "mtls") .Values.hub.auth.tls.existingSecret }}
+            - name: tls-certs
+              mountPath: {{ .Values.hub.auth.tls.mountPath }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+        {{- if eq .Values.hub.storage.backend "sqlite" }}
+        - name: sqlite-data
+          emptyDir: {}
+        {{- end }}
+        {{- if and (eq .Values.hub.auth.mode "mtls") .Values.hub.auth.tls.existingSecret }}
+        - name: tls-certs
+          secret:
+            secretName: {{ .Values.hub.auth.tls.existingSecret }}
+            defaultMode: 0400
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- range .Values.topologySpreadConstraints }}
+        - maxSkew: {{ .maxSkew }}
+          topologyKey: {{ .topologyKey }}
+          whenUnsatisfiable: {{ .whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "wt-radar-hub.selectorLabels" $ | nindent 14 }}
+        {{- end }}
+      {{- end }}
