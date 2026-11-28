@@ -8,9 +8,58 @@ authors.workspace = true
 repository.workspace = true
 description = "Zero-code team synchronization gRPC hub server for wt-radar"
 
+[lib]
+name = "wt_radar_hub"
+path = "src/lib.rs"
+
 [[bin]]
 name = "wt-radar-hub"
 path = "src/main.rs"
 
 [dependencies]
 wt-radar-proto = { workspace = true }
+
+# Serialization & CLI
+serde = { workspace = true }
+serde_json = { workspace = true }
+clap = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+
+# Async runtime & networking
+tokio = { workspace = true }
+tokio-stream = { workspace = true }
+futures = { workspace = true }
+async-trait = { workspace = true }
+dashmap = { workspace = true }
+
+# gRPC & HTTP
+tonic = { workspace = true, features = ["tls"] }
+axum = { workspace = true }
+
+# Storage & PubSub backends
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio-postgres = "0.7"
+redis = { workspace = true }
+async-nats = "0.38"
+
+# Auth & HTTP client (OIDC / JWKS / Webhooks)
+jsonwebtoken = "9.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Error handling & observability
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+metrics = { workspace = true }
+metrics-exporter-prometheus = { workspace = true }
+opentelemetry = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.27", default-features = false, features = ["http-proto", "reqwest-rustls"] }
+tracing-opentelemetry = "0.28"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+http-body-util = "0.1"
