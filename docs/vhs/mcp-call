@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Minimal MCP stdio client used by the VHS demo tapes: performs the MCP initialize
+# handshake against `wt-radar mcp`, invokes one tool, and prints the tool's JSON result.
+#
+# Usage: mcp-call <tool_name> '<json arguments>'
+# Example: mcp-call check_collision '{"file_path":"db/migrations/001_init.sql"}'
+
+set -euo pipefail
+
+tool="${1:?usage: mcp-call <tool_name> '<json arguments>'}"
+args="${2:-{\}}"
+
+{
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-call","version":"1.0.0"}}}'
+  printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}\n' "${tool}" "${args}"
+  sleep 0.4
+} | wt-radar mcp 2>/dev/null | jq -c 'select(.id == 2) | .result.content[0].text | fromjson'

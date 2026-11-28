@@ -2,8 +2,8 @@
 
 **Stop parallel AI coding agents and teammates in Git worktrees from silently colliding on the same functions, hunks, lockfiles, and database migrations—before anyone hits `git commit`.**
 
-[![CI](https://github.com/wt-radar/wt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/wt-radar/wt-radar/actions/workflows/ci.yml)
-[![Security](https://github.com/wt-radar/wt-radar/actions/workflows/security.yml/badge.svg)](https://github.com/wt-radar/wt-radar/actions/workflows/security.yml)
+[![CI](https://github.com/rxxusp/wt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/rxxusp/wt-radar/actions/workflows/ci.yml)
+[![Security](https://github.com/rxxusp/wt-radar/actions/workflows/security.yml/badge.svg)](https://github.com/rxxusp/wt-radar/actions/workflows/security.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-APACHE)
 [![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
 
@@ -13,31 +13,35 @@
 
 ## 10-Second MCP Collision Demo
 
-> Recorded with [`docs/vhs/mcp-collision-demo.tape`](docs/vhs/mcp-collision-demo.tape) (also see [`docs/vhs/tui-demo.tape`](docs/vhs/tui-demo.tape)).
+> Rendered with [VHS](https://github.com/charmbracelet/vhs) from [`docs/vhs/mcp-collision-demo.tape`](docs/vhs/mcp-collision-demo.tape) against the real `wt-radar` binary and its stdio MCP server (demo repo seeded by [`docs/vhs/setup-demo-repo.sh`](docs/vhs/setup-demo-repo.sh)).
 
 ![wt-radar 10-second MCP collision catch demo](docs/assets/demo.gif)
 
 ```text
-~/acme-billing (wt:3 ⚡2) $ wt-radar status
-WORKTREES (3 active, 18.4 MB RSS, scan 11 ms)
-  main     (main)         clean
-  agent-a  (feat/agent-a) 3 modified  [agent: claude]
-  agent-b  (feat/agent-b) 3 modified  [agent: cursor]
+acme-billing (cursor) $ wt-radar status
+wt-radar status | repo: c9abac72d811 | worktrees: 3 | collisions: 3 | scan: 38ms | rss: 15.0 MB
 
-COLLISIONS (2 active)
-  BLOCK  tier4_critical_asset  db/migrations/001_init.sql     agent-a <-> agent-b  rule: builtin:migration:dir
-  WARN   tier3_ast_semantic    src/billing.ts:6-10            agent-a <-> agent-b  symbol: calculateInvoiceTotal
+COLLISIONS
++----------+-------------+-----------------+----------------------------+---------------------------------+
+| SEVERITY | TIER        | WORKTREES       | FILE                       | LINES / SYMBOLS                 |
++----------+-------------+-----------------+----------------------------+---------------------------------+
+| BLOCK    | T4:Critical | cursor ↔ claude | db/migrations/001_init.sql | L5 | rule:builtin:migration:dir |
+| WARN     | T3:AST      | cursor ↔ claude | src/billing.ts             | L12-13 | 2 sym(s)               |
+| WARN     | T2:Hunk     | cursor ↔ claude | config/routes.txt          | L4-5                            |
++----------+-------------+-----------------+----------------------------+---------------------------------+
 
-~/acme-billing (wt:3 ⚡2) $ # Agent B invokes MCP tool: check_collision("db/migrations/001_init.sql")
+acme-billing (cursor) $ mcp-call check_collision '{"file_path":"db/migrations/001_init.sql"}' | jq '{action, critical_rule_id}'
 {
   "action": "block",
-  "tier": "tier4_critical_asset",
-  "severity": "block",
-  "rule_id": "builtin:migration:dir",
-  "remote_worktree_id": "agent-a",
-  "guidance": "Concurrent edit on protected migration asset. Coordinate with agent-a or create a new migration."
+  "critical_rule_id": "builtin:migration:dir"
 }
 ```
+
+### Interactive TUI dashboard
+
+> Rendered from [`docs/vhs/tui-demo.tape`](docs/vhs/tui-demo.tape).
+
+![wt-radar ratatui dashboard demo](docs/assets/tui-demo.gif)
 
 ---
 
@@ -47,21 +51,21 @@ Pick your preferred one-line installer (ships both `wt-radar` and `wt-radar-hub`
 
 ```bash
 # macOS / Linux (Homebrew)
-brew install wt-radar/tap/wt-radar
+brew install rxxusp/tap/wt-radar
 
 # macOS / Linux (Shell installer via cargo-dist)
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wt-radar/wt-radar/releases/latest/download/wt-radar-cli-installer.sh | sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/rxxusp/wt-radar/releases/latest/download/wt-radar-cli-installer.sh | sh
 
-# Cargo (Rust 1.80+)
+# Cargo (Rust 1.96+)
 cargo install wt-radar-cli wt-radar-hub
 
 # Windows (PowerShell / Winget)
 winget install wt-radar.wt-radar
-# or: irm https://github.com/wt-radar/wt-radar/releases/latest/download/wt-radar-cli-installer.ps1 | iex
+# or: irm https://github.com/rxxusp/wt-radar/releases/latest/download/wt-radar-cli-installer.ps1 | iex
 
 # Container Images (multi-arch linux/amd64 & linux/arm64, distroless nonroot)
-docker pull ghcr.io/wt-radar/wt-radar-hub:1.0.0
-docker pull ghcr.io/wt-radar/wt-radar:1.0.0
+docker pull ghcr.io/rxxusp/wt-radar-hub:1.0.0
+docker pull ghcr.io/rxxusp/wt-radar:1.0.0
 ```
 
 Initialize Policy-as-Code and inspect your repository in seconds:
@@ -268,7 +272,7 @@ Gate pull requests and upload SARIF 2.1.0 collision alerts directly to GitHub Co
 
 ```yaml
 - name: Check active worktree collision risk
-  uses: wt-radar/wt-radar@v1
+  uses: rxxusp/wt-radar@v1
   with:
     fail-on-severity: block
     upload-sarif: true

@@ -341,7 +341,7 @@ pub fn render_sarif(snapshot: &ScanSnapshot, min_severity: Option<Severity>) -> 
                     "driver": {
                         "name": "wt-radar",
                         "version": env!("CARGO_PKG_VERSION"),
-                        "informationUri": "https://github.com/wt-radar/wt-radar",
+                        "informationUri": "https://github.com/rxxusp/wt-radar",
                         "rules": rules
                     }
                 },

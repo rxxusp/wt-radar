@@ -20,7 +20,7 @@ Thank you for contributing to **wt-radar**! We welcome bug reports, documentatio
 
 ## Prerequisites
 
-- **Rust**: `1.80+` (`rustup` or Homebrew `rust`) with `rustfmt` and `clippy`
+- **Rust**: `1.96+` (`rustup` or Homebrew `rust`) with `rustfmt` and `clippy`
 - **Protobuf compiler**: `protoc` (hermetic fallback via `protoc-bin-vendored` is enabled automatically if `protoc` is absent)
 - **Node.js**: `22+` (for `extensions/vscode`)
 - **OpenJDK 21** (for `extensions/jetbrains`)

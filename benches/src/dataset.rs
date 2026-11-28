@@ -122,7 +122,7 @@ pub fn write_synthetic_path(idx: usize, out: &mut String) -> (u16, u8) {
     let file_num = idx / (64 * 32);
 
     // Every 500th file is a critical asset (lockfile, migration, IaC, or proto contract).
-    if idx % 500 == 0 {
+    if idx.is_multiple_of(500) {
         let kind = (idx / 500) % 4;
         match kind {
             0 => {

@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # Multi-stage distroless build for wt-radar-hub (Zero-Code Coordination Hub)
 # Build from repository root:
-#   docker build -f deploy/docker/Dockerfile.hub -t ghcr.io/wt-radar/wt-radar-hub:1.0.0 .
+#   docker build -f deploy/docker/Dockerfile.hub -t ghcr.io/rxxusp/wt-radar-hub:1.0.0 .
 
-ARG RUST_VERSION=1.85
+ARG RUST_VERSION=1.96
 ARG DISTROLESS_TAG=nonroot
 
 FROM rust:${RUST_VERSION}-bookworm AS builder
@@ -44,8 +44,8 @@ LABEL org.opencontainers.image.title="wt-radar-hub" \
       org.opencontainers.image.description="Zero-code real-time Git worktree collision coordination hub" \
       org.opencontainers.image.version="1.0.0" \
       org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
-      org.opencontainers.image.source="https://github.com/wt-radar/wt-radar" \
-      org.opencontainers.image.documentation="https://github.com/wt-radar/wt-radar/blob/main/docs/deployment.md" \
+      org.opencontainers.image.source="https://github.com/rxxusp/wt-radar" \
+      org.opencontainers.image.documentation="https://github.com/rxxusp/wt-radar/blob/main/docs/deployment.md" \
       org.opencontainers.image.vendor="wt-radar"
 
 COPY --from=builder /src/target/release/wt-radar-hub /usr/local/bin/wt-radar-hub

@@ -1,48 +1,57 @@
-# VHS Tape: 10-second wt-radar MCP Collision Catch Demo
-# Render with: vhs docs/vhs/mcp-collision-demo.tape
+# VHS Tape: ~11-second wt-radar MCP collision catch demo (real binary, real MCP stdio calls)
+# Render from the repository root (after `cargo build --release`):
+#   PATH="$PWD/target/release:$PATH" vhs docs/vhs/mcp-collision-demo.tape
 # Outputs: docs/assets/demo.gif
 
 Output docs/assets/demo.gif
 
 Require wt-radar
+Require jq
+Require git
 
 Set Shell "bash"
 Set FontFamily "JetBrains Mono"
-Set FontSize 16
-Set Width 1120
-Set Height 640
+Set FontSize 14
+Set Width 1280
+Set Height 500
 Set Padding 18
 Set Theme "Catppuccin Mocha"
-Set TypingSpeed 22ms
-Set PlaybackSpeed 1.1
+Set TypingSpeed 12ms
+Set Framerate 20
+Set PlaybackSpeed 1.4
 
+# Seed a disposable repo with 3 linked worktrees (acme-billing, claude, cursor) + parallel agent edits
 Hide
-Type "export PS1='\[\e[38;5;111m\]~/acme-billing\[\e[0m\] \[\e[38;5;214m\](wt:3 ⚡2)\[\e[0m\] $ '"
+Type `export PATH="$PWD/docs/vhs:$PATH" PS1='\[\e[38;5;111m\]acme-billing\[\e[0m\] \[\e[38;5;214m\](cursor)\[\e[0m\] $ '`
 Enter
-Type "clear"
+Type `cd "$(docs/vhs/setup-demo-repo.sh)" && clear`
 Enter
+Sleep 1s
 Show
 
-# 1. Two parallel AI coding agents mutate linked worktrees
-Type "# Agent A (claude) & Agent B (cursor) edit linked worktrees in parallel"
+# 1. Two AI coding agents mutate linked worktrees in parallel
+Type "# claude & cursor are editing linked worktrees of acme-billing in parallel"
 Enter
-Sleep 400ms
 Type "wt-radar status"
 Enter
-Sleep 2s
+Sleep 3.2s
 
-# 2. Agent B invokes MCP check_collision before writing a signature + migration
-Type "# Agent B calls MCP tool: check_collision('src/billing.ts', 6, 10)"
+Hide
+Type "clear"
 Enter
 Sleep 300ms
-Type "wt-radar check src/billing.ts --json | jq '{tier: .collisions[0].tier, severity: .collisions[0].severity, summary: .collisions[0].summary}'"
-Enter
-Sleep 2s
+Show
 
-# 3. Tier 4 Critical Asset Guard blocks concurrent migration edit
-Type "# Tier 4 Critical Asset Guard blocks concurrent db/migrations/001_init.sql edit"
+# 2. cursor's agent asks the MCP server before editing buildReceipt()
+Type "# cursor calls MCP check_collision before editing buildReceipt()"
 Enter
-Sleep 300ms
-Type "wt-radar check db/migrations/001_init.sql --json | jq '{action: \"block\", tier: .collisions[0].tier, rule: .collisions[0].rule_id}'"
+Type `mcp-call check_collision '{"file_path":"src/billing.ts","line_start":11}' | jq '{action, guidance}'`
 Enter
-Sleep 2.5s
+Sleep 2.4s
+
+# 3. Tier 4 Critical Asset Guard blocks the concurrent migration edit
+Type "# ...and before touching the shared DB migration"
+Enter
+Type `mcp-call check_collision '{"file_path":"db/migrations/001_init.sql"}' | jq '{action, critical_rule_id}'`
+Enter
+Sleep 3s

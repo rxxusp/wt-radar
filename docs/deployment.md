@@ -121,8 +121,8 @@ Key chart capabilities (`deploy/helm/wt-radar-hub/`):
 
 1. Mirror the signed multi-arch distroless OCI image to your internal registry and record its immutable `@sha256:...` digest:
    ```bash
-   cosign verify ghcr.io/wt-radar/wt-radar-hub:1.0.0 \
-     --certificate-identity-regexp="^https://github.com/wt-radar/wt-radar/\.github/workflows/release\.yml@" \
+   cosign verify ghcr.io/rxxusp/wt-radar-hub:1.0.0 \
+     --certificate-identity-regexp="^https://github.com/rxxusp/wt-radar/\.github/workflows/release\.yml@" \
      --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
    ```
 2. Provision an internal PKI Kubernetes Secret containing `server.crt`, `server.key`, and `ca.crt`.

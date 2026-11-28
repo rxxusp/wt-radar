@@ -288,7 +288,7 @@ impl RadarEngine {
                         let depth = canonical_root.as_os_str().len();
                         let rel_norm =
                             wt_radar_proto::domain::normalize_rel_path(&rel.to_string_lossy());
-                        if best.as_ref().map_or(true, |b| depth > b.1) {
+                        if best.as_ref().is_none_or(|b| depth > b.1) {
                             best = Some((idx, depth, rel_norm));
                         }
                     }

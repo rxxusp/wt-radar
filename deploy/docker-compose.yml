@@ -12,7 +12,7 @@ name: wt-radar-team
 
 services:
   wt-radar-hub:
-    image: ghcr.io/wt-radar/wt-radar-hub:1.0.0
+    image: ghcr.io/rxxusp/wt-radar-hub:1.0.0
     build:
       context: ..
       dockerfile: deploy/docker/Dockerfile.hub

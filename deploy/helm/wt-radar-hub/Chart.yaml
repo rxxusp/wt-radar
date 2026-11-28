@@ -4,9 +4,9 @@ description: Self-hosted, zero-code real-time Git worktree collision coordinatio
 type: application
 version: 1.0.0
 appVersion: "1.0.0"
-home: https://github.com/wt-radar/wt-radar
+home: https://github.com/rxxusp/wt-radar
 sources:
-  - https://github.com/wt-radar/wt-radar
+  - https://github.com/rxxusp/wt-radar
 keywords:
   - git
   - worktree
@@ -16,7 +16,7 @@ keywords:
   - mcp
 maintainers:
   - name: wt-radar maintainers
-    url: https://github.com/wt-radar/wt-radar
+    url: https://github.com/rxxusp/wt-radar
 annotations:
   artifacthub.io/license: Apache-2.0 OR MIT
   artifacthub.io/category: developer-tools

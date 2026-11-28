@@ -88,18 +88,20 @@ class WtRadarIpcClient(
         private val readLock = Any()
         private val writeLock = Any()
 
-        override fun readLine(): String? = synchronized(readLock) {
-            val bytes = java.io.ByteArrayOutputStream()
-            while (true) {
-                val b = pipe.read()
-                if (b == -1) {
-                    return if (bytes.size() == 0) null else bytes.toString(StandardCharsets.UTF_8)
-                }
-                if (b == '\n'.code) {
-                    return bytes.toString(StandardCharsets.UTF_8)
-                }
-                if (b != '\r'.code) {
-                    bytes.write(b)
+        override fun readLine(): String? {
+            synchronized(readLock) {
+                val bytes = java.io.ByteArrayOutputStream()
+                while (true) {
+                    val b = pipe.read()
+                    if (b == -1) {
+                        return if (bytes.size() == 0) null else bytes.toString(StandardCharsets.UTF_8)
+                    }
+                    if (b == '\n'.code) {
+                        return bytes.toString(StandardCharsets.UTF_8)
+                    }
+                    if (b != '\r'.code) {
+                        bytes.write(b)
+                    }
                 }
             }
         }

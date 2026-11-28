@@ -617,7 +617,7 @@ async fn run_tui_loop(
             }
         } else {
             tick_count = tick_count.wrapping_add(1);
-            if tick_count % 10 == 0 {
+            if tick_count.is_multiple_of(10) {
                 let (snap, hub_conn) = fetch_tui_snapshot(engine, ipc_client).await;
                 state.apply_snapshot(snap, hub_conn);
             }

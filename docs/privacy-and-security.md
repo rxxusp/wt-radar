@@ -114,6 +114,6 @@ oidc_token_env_var = "WT_RADAR_OIDC_TOKEN"
 
 `wt-radar` has zero telemetry, zero phone-home endpoints, and zero required internet access at runtime:
 
-- **Distroless nonroot images**: Both `ghcr.io/wt-radar/wt-radar-hub` and `ghcr.io/wt-radar/wt-radar` run on `gcr.io/distroless/cc-debian12:nonroot` (UID `65532`) with `readOnlyRootFilesystem: true` and all Linux capabilities dropped.
+- **Distroless nonroot images**: Both `ghcr.io/rxxusp/wt-radar-hub` and `ghcr.io/rxxusp/wt-radar` run on `gcr.io/distroless/cc-debian12:nonroot` (UID `65532`) with `readOnlyRootFilesystem: true` and all Linux capabilities dropped.
 - **Air-gapped Helm profile**: Use [`deploy/helm/wt-radar-hub/values-airgapped.yaml`](../deploy/helm/wt-radar-hub/values-airgapped.yaml) to pin images by SHA-256 digest from an internal OCI registry, mount internal PKI certificates, and enforce a Kubernetes `NetworkPolicy` blocking all external egress traffic.
 - **Supply-chain verification**: Mirror images only after verifying Cosign Sigstore signatures, SLSA Level 3 provenance attestations, and CycloneDX 1.5 SBOMs (see [`SECURITY.md`](../SECURITY.md)).

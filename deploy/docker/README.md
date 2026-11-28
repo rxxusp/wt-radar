@@ -6,10 +6,10 @@ Both images use multi-stage Rust release builds copied onto `gcr.io/distroless/c
 
 ```bash
 # Coordination Hub (gRPC :50051, HTTP metrics/health :9090)
-docker build -f deploy/docker/Dockerfile.hub -t ghcr.io/wt-radar/wt-radar-hub:1.0.0 .
+docker build -f deploy/docker/Dockerfile.hub -t ghcr.io/rxxusp/wt-radar-hub:1.0.0 .
 
 # CLI / CI Sidecar / MCP Server
-docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/wt-radar/wt-radar:1.0.0 .
+docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/rxxusp/wt-radar:1.0.0 .
 ```
 
 ## Multi-Arch Buildx (linux/amd64 + linux/arm64)
@@ -18,7 +18,7 @@ docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/wt-radar/wt-radar:1.0.0 
 docker buildx build \
   --platform linux/amd64,linux/arm64 \
   -f deploy/docker/Dockerfile.hub \
-  -t ghcr.io/wt-radar/wt-radar-hub:1.0.0 \
+  -t ghcr.io/rxxusp/wt-radar-hub:1.0.0 \
   --push .
 ```
 

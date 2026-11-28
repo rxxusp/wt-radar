@@ -1,6 +1,6 @@
 [Unit]
 Description=wt-radar Local Worktree Collision Radar Daemon
-Documentation=https://github.com/wt-radar/wt-radar/blob/main/docs/deployment.md
+Documentation=https://github.com/rxxusp/wt-radar/blob/main/docs/deployment.md
 After=network-online.target
 Wants=network-online.target
 

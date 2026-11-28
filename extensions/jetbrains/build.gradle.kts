@@ -31,7 +31,12 @@ dependencies {
     }
 
     testImplementation(kotlin("test"))
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    // Required by the IntelliJ Platform test framework (TestFrameworkType.Platform) at runtime.
+    testImplementation("junit:junit:4.13.2")
+    // Gradle 9+ no longer bundles the JUnit Platform launcher on the test runtime classpath.
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 intellijPlatform {
@@ -51,7 +56,7 @@ intellijPlatform {
 
         vendor {
             name = "wt-radar"
-            url = "https://github.com/wt-radar/wt-radar"
+            url = "https://github.com/rxxusp/wt-radar"
         }
     }
 }

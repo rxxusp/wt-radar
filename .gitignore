@@ -15,6 +15,7 @@ yarn-error.log*
 
 # Java / Kotlin / JetBrains plugin
 .gradle/
+.intellijPlatform/
 build/
 .idea/
 *.iml

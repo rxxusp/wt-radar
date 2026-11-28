@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 # Multi-stage distroless build for wt-radar CLI / CI sidecar / MCP daemon
 # Build from repository root:
-#   docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/wt-radar/wt-radar:1.0.0 .
+#   docker build -f deploy/docker/Dockerfile.cli -t ghcr.io/rxxusp/wt-radar:1.0.0 .
 
-ARG RUST_VERSION=1.85
+ARG RUST_VERSION=1.96
 ARG DISTROLESS_TAG=nonroot
 
 FROM rust:${RUST_VERSION}-bookworm AS builder
@@ -43,8 +43,8 @@ LABEL org.opencontainers.image.title="wt-radar" \
       org.opencontainers.image.description="Real-time Git worktree & AI coding agent collision radar CLI/daemon" \
       org.opencontainers.image.version="1.0.0" \
       org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
-      org.opencontainers.image.source="https://github.com/wt-radar/wt-radar" \
-      org.opencontainers.image.documentation="https://github.com/wt-radar/wt-radar/blob/main/README.md" \
+      org.opencontainers.image.source="https://github.com/rxxusp/wt-radar" \
+      org.opencontainers.image.documentation="https://github.com/rxxusp/wt-radar/blob/main/README.md" \
       org.opencontainers.image.vendor="wt-radar"
 
 COPY --from=builder /src/target/release/wt-radar /usr/local/bin/wt-radar

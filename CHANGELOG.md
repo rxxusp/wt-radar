@@ -51,4 +51,4 @@ First General Availability (GA) release of **wt-radar** — real-time, zero-code
 - 100k-file monorepo benchmark suite (`wt-radar-bench`) with automated CI latency/RSS budget gates.
 - Cross-platform `cargo-dist` release automation, Cosign keyless signing, SLSA Level 3 provenance attestations, CycloneDX SBOMs, `cargo-audit`, and `cargo-deny`.
 
-[1.0.0]: https://github.com/wt-radar/wt-radar/releases/tag/v1.0.0
+[1.0.0]: https://github.com/rxxusp/wt-radar/releases/tag/v1.0.0

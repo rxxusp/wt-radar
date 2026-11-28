@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>dev.wtradar.jetbrains</id>
     <name>wt-radar</name>
-    <vendor url="https://github.com/wt-radar/wt-radar">wt-radar</vendor>
+    <vendor url="https://github.com/rxxusp/wt-radar">wt-radar</vendor>
 
     <description><![CDATA[
         Zero-code real-time Git worktree and AI agent collision alerts over the local
