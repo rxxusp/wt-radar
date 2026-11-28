@@ -10,3 +10,29 @@ description = "Core collision detection engine, git worktree discovery, and AST 
 
 [dependencies]
 wt-radar-proto = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+globset = { workspace = true }
+similar = { workspace = true }
+notify = { workspace = true }
+tree-sitter = { workspace = true }
+blake3 = { workspace = true }
+
+# Pure-Rust Git worktree inspection (gitoxide — no git CLI subprocesses, no libgit2)
+gix = { version = "0.73", default-features = false, features = ["status", "dirwalk", "excludes", "revision", "index", "blob-diff"] }
+
+# Embedded Tree-sitter grammars for all 6 supported language families
+tree-sitter-rust = "0.23"
+tree-sitter-typescript = "0.23"
+tree-sitter-javascript = "0.23"
+tree-sitter-python = "0.23"
+tree-sitter-go = "0.23"
+tree-sitter-java = "0.23"
+tree-sitter-cpp = "0.23"
+
+# Cross-platform RSS inspection (macOS mach_task_basic_info / POSIX sysconf)
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = { workspace = true }
