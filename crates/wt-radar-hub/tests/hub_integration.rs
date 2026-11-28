@@ -287,7 +287,10 @@ async fn e2e_grpc_oidc_auth_enforcement_and_jwks_refresh() {
     assert_eq!(err.code(), tonic::Code::Unauthenticated);
 
     // 2. Expired token -> Unauthenticated
-    let now = chrono::Utc::now().timestamp();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("system clock after unix epoch")
+        .as_secs() as i64;
     let expired_token = encode(
         &Header::new(Algorithm::HS256),
         &Claims {

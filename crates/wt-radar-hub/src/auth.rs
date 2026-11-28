@@ -472,7 +472,10 @@ mod tests {
     }
 
     fn future_ts(offset_secs: i64) -> usize {
-        let now = chrono::Utc::now().timestamp();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock after unix epoch")
+            .as_secs() as i64;
         (now + offset_secs).max(0) as usize
     }
 

@@ -25,7 +25,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 clap = { workspace = true }
 uuid = { workspace = true }
-chrono = { workspace = true }
 
 # Async runtime & networking
 tokio = { workspace = true }
@@ -39,10 +38,10 @@ tonic = { workspace = true, features = ["tls"] }
 axum = { workspace = true }
 
 # Storage & PubSub backends
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 tokio-postgres = "0.7"
 redis = { workspace = true }
-async-nats = "0.38"
+async-nats = "0.53"
 
 # Auth & HTTP client (OIDC / JWKS / Webhooks)
 jsonwebtoken = "9.3"

@@ -20,7 +20,7 @@ tree-sitter = { workspace = true }
 blake3 = { workspace = true }
 
 # Pure-Rust Git worktree inspection (gitoxide — no git CLI subprocesses, no libgit2)
-gix = { version = "0.73", default-features = false, features = ["status", "dirwalk", "excludes", "revision", "index", "blob-diff"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "status", "dirwalk", "excludes", "revision", "index", "blob-diff"] }
 
 # Embedded Tree-sitter grammars for all 6 supported language families
 tree-sitter-rust = "0.23"

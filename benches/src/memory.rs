@@ -151,5 +151,10 @@ mod tests {
             );
             assert!(snap.peak_rss_bytes >= snap.live_rss_bytes);
         }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            assert_eq!(snap.live_rss_bytes, 0);
+            assert_eq!(snap.peak_rss_bytes, 0);
+        }
     }
 }

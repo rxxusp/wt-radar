@@ -66,7 +66,7 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-15
             archive: tar.xz
           - target: x86_64-apple-darwin
             runner: macos-15-intel
@@ -104,7 +104,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y protobuf-compiler musl-tools
+          sudo apt-get install -y protobuf-compiler musl-tools musl-dev cmake
 
       - name: Install macOS protobuf
         if: runner.os == 'macOS'
@@ -119,6 +119,9 @@ jobs:
 
       - name: Build local artifacts with cargo-dist
         shell: bash
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CC_aarch64_unknown_linux_musl: musl-gcc
         run: |
           dist build --artifacts=local --target=${{ matrix.target }} --output-format=json > build-manifest.json
           mkdir -p target/distrib
@@ -127,7 +130,7 @@ jobs:
         if: github.event_name == 'push'
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: "target/distrib/*.tar.xz\ntarget/distrib/*.zip"
+          subject-path: "target/distrib/*.${{ matrix.archive }}"
 
       - name: Upload target artifacts
         uses: actions/upload-artifact@v4
@@ -168,8 +171,10 @@ jobs:
 
       - name: Generate CycloneDX SBOM from Cargo workspace
         run: |
-          cargo cyclonedx --format json --spec-version 1.5 --override-filename wt-radar-workspace
-          mv wt-radar-workspace.cdx.json target/distrib/wt-radar-${{ needs.plan.outputs.tag }}.cdx.json
+          cargo cyclonedx --manifest-path crates/wt-radar-cli/Cargo.toml --format json --spec-version 1.5 --override-filename wt-radar
+          mv crates/wt-radar-cli/wt-radar.cdx.json "target/distrib/wt-radar-${{ needs.plan.outputs.tag }}.cdx.json"
+          cargo cyclonedx --manifest-path crates/wt-radar-hub/Cargo.toml --format json --spec-version 1.5 --override-filename wt-radar-hub
+          mv crates/wt-radar-hub/wt-radar-hub.cdx.json "target/distrib/wt-radar-hub-${{ needs.plan.outputs.tag }}.cdx.json"
 
       - name: Generate repository SBOM via Anchore Syft
         uses: anchore/sbom-action@v0
@@ -181,7 +186,8 @@ jobs:
 
       - name: Compute SHA-256 checksums
         working-directory: target/distrib
-        run: sha256sum * > SHA256SUMS.txt
+        run: |
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS.txt
 
       - name: Install Cosign for keyless signing
         uses: sigstore/cosign-installer@v3
@@ -190,7 +196,7 @@ jobs:
         if: github.event_name == 'push'
         working-directory: target/distrib
         run: |
-          for file in SHA256SUMS.txt wt-radar-${{ needs.plan.outputs.tag }}.cdx.json; do
+          for file in SHA256SUMS.txt wt-radar-${{ needs.plan.outputs.tag }}.cdx.json wt-radar-hub-${{ needs.plan.outputs.tag }}.cdx.json; do
             cosign sign-blob --yes \
               --bundle "${file}.sigstore.json" \
               "${file}"
@@ -208,10 +214,10 @@ jobs:
           name: release-bundle
           path: target/distrib/*
 
-  publish-containers:
-    name: Build & Sign Multi-Arch OCI Images
+  build-containers:
+    name: Build Native OCI Image (${{ matrix.name }} / ${{ matrix.arch }})
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -219,18 +225,96 @@ jobs:
           - name: hub
             dockerfile: deploy/docker/Dockerfile.hub
             image: ghcr.io/rxxusp/wt-radar-hub
+            platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - name: hub
+            dockerfile: deploy/docker/Dockerfile.hub
+            image: ghcr.io/rxxusp/wt-radar-hub
+            platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
           - name: cli
             dockerfile: deploy/docker/Dockerfile.cli
             image: ghcr.io/rxxusp/wt-radar
+            platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - name: cli
+            dockerfile: deploy/docker/Dockerfile.cli
+            image: ghcr.io/rxxusp/wt-radar
+            platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push architecture image by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=${{ matrix.image }},push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'push' }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
+
+      - name: Export image digest
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload image digest
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.name }}-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-containers:
+    name: Merge & Sign Multi-Arch OCI Image (${{ matrix.name }})
+    needs:
+      - plan
+      - build-containers
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: hub
+            image: ghcr.io/rxxusp/wt-radar-hub
+          - name: cli
+            image: ghcr.io/rxxusp/wt-radar
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Download architecture digests
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: digests-${{ matrix.name }}-*
+          path: /tmp/digests
+          merge-multiple: true
 
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'push'
@@ -250,20 +334,18 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push multi-arch OCI image (linux/amd64, linux/arm64)
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          provenance: mode=max
-          sbom: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Create and push multi-arch OCI manifest list
+        id: merge
+        if: github.event_name == 'push'
+        env:
+          DOCKER_METADATA_OUTPUT_JSON: ${{ steps.meta.outputs.json }}
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ matrix.image }}@sha256:%s ' $(ls /tmp/digests))
+          PRIMARY_TAG=$(jq -cr '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          MANIFEST_DIGEST=$(docker buildx imagetools inspect "$PRIMARY_TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')
+          echo "digest=${MANIFEST_DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Install Cosign
         if: github.event_name == 'push'
@@ -272,14 +354,14 @@ jobs:
       - name: Sign container image digest with Cosign keyless
         if: github.event_name == 'push'
         run: |
-          cosign sign --yes "${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+          cosign sign --yes "${{ matrix.image }}@${{ steps.merge.outputs.digest }}"
 
       - name: Attest OCI image provenance (SLSA Level 3)
         if: github.event_name == 'push'
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ matrix.image }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
           push-to-registry: true
 
   publish-github-release:

@@ -124,7 +124,11 @@ pub fn scan_all_worktrees(
         .map_err(|err| CoreError::Git(format!("failed to enumerate linked worktrees: {err}")))?;
 
     for proxy in proxies {
-        let wt_id = proxy.id().to_str_lossy().into_owned();
+        let Ok(wt_id_bstr) = proxy.id() else {
+            debug!("skipping linked worktree with invalid id");
+            continue;
+        };
+        let wt_id = wt_id_bstr.to_str_lossy().into_owned();
         let wt_repo = match proxy.into_repo() {
             Ok(r) => r,
             Err(err) => {
@@ -195,6 +199,7 @@ fn scan_single_worktree(
         (Some(wt_head), Some(main_head)) if wt_head != main_head => repo
             .merge_base(wt_head, main_head)
             .ok()
+            .flatten()
             .map(|id| id.detach())
             .or(Some(wt_head)),
         (Some(wt_head), _) => Some(wt_head),

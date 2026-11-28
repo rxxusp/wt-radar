@@ -2,9 +2,8 @@
 //! and Mattermost (attachments) with deduplication window, exponential backoff retry,
 //! and strict zero-code hashed payload safety.
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
 use dashmap::DashMap;
 use serde_json::{json, Value};
 use wt_radar_proto::{CollisionEvent, Severity};
@@ -268,9 +267,35 @@ fn format_ranges(event: &CollisionEvent) -> String {
 }
 
 fn format_timestamp_iso(ms: u64) -> String {
-    DateTime::<Utc>::from_timestamp_millis(ms as i64)
-        .unwrap_or_else(Utc::now)
-        .to_rfc3339()
+    let millis = if ms > 0 {
+        ms
+    } else {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    };
+    let secs = (millis / 1000) as i64;
+    let subsec_ms = millis % 1000;
+    let days = secs.div_euclid(86_400);
+    let secs_of_day = secs.rem_euclid(86_400);
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
+
+    // Howard Hinnant's civil-from-days algorithm (UTC Gregorian calendar).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(month <= 2);
+
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{subsec_ms:03}Z")
 }
 
 /// Build a Slack Block Kit JSON payload containing ONLY zero-code hashed identifiers.

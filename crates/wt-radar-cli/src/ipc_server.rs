@@ -10,7 +10,9 @@ use anyhow::{anyhow, Context, Result};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{broadcast, RwLock};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+#[cfg(unix)]
+use tracing::warn;
+use tracing::{debug, info};
 use uuid::Uuid;
 use wt_radar_proto::domain::normalize_rel_path;
 use wt_radar_proto::{
