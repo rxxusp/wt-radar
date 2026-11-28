@@ -1,0 +1,43 @@
+<idea-plugin>
+    <id>dev.wtradar.jetbrains</id>
+    <name>wt-radar</name>
+    <vendor url="https://github.com/wt-radar/wt-radar">wt-radar</vendor>
+
+    <description><![CDATA[
+        Zero-code real-time Git worktree and AI agent collision alerts over the local
+        <code>wt-radar</code> daemon IPC socket (NDJSON protocol v1). Displays inline gutter
+        badges on colliding lines, a live status bar counter with quick navigation, and
+        configurable severity thresholds.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService
+            serviceImplementation="dev.wtradar.jetbrains.WtRadarSettingsState"/>
+
+        <projectService
+            serviceImplementation="dev.wtradar.jetbrains.WtRadarProjectService"/>
+
+        <postStartupActivity
+            implementation="dev.wtradar.jetbrains.WtRadarStartupActivity"/>
+
+        <statusBarWidgetFactory
+            id="WtRadarStatusBarWidget"
+            implementation="dev.wtradar.jetbrains.WtRadarStatusBarWidgetFactory"/>
+
+        <codeInsight.lineMarkerProvider
+            language=""
+            implementationClass="dev.wtradar.jetbrains.WtRadarLineMarkerProvider"/>
+
+        <notificationGroup
+            id="wt-radar"
+            displayType="BALLOON"/>
+
+        <applicationConfigurable
+            parentId="tools"
+            instance="dev.wtradar.jetbrains.WtRadarSettingsConfigurable"
+            id="dev.wtradar.jetbrains.settings"
+            displayName="wt-radar"/>
+    </extensions>
+</idea-plugin>
