@@ -1,0 +1,339 @@
+#!/usr/bin/env bash
+# End-to-end multi-worktree collision test harness for wt-radar v1.0.0.
+#
+# Creates an isolated temporary Git repository with 3 worktrees (main, agent-a, agent-b),
+# simulates collisions across all 4 tiers:
+#   - Tier 1 (Path Collision): distant edits in the same file (src/config.rs)
+#   - Tier 2 (Hunk Overlap): overlapping line edits (src/router.rs)
+#   - Tier 3 (AST Semantic): TypeScript & Rust signature/call collision (src/billing.ts, src/pricing.rs)
+#   - Tier 4 (Critical Asset): concurrent edits to Cargo.lock & db/migrations/001_init.sql
+#
+# Invokes `wt-radar status --json` and `wt-radar status --sarif` and asserts all 4 tiers
+# are detected and emitted in valid JSON and SARIF 2.1.0 format.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+WT_RADAR_BIN="${WT_RADAR_BIN:-${REPO_ROOT}/target/release/wt-radar}"
+
+if [[ ! -x "${WT_RADAR_BIN}" ]]; then
+  if command -v wt-radar >/dev/null 2>&1; then
+    WT_RADAR_BIN="$(command -v wt-radar)"
+  else
+    echo "ERROR: wt-radar binary not found at '${WT_RADAR_BIN}' and not in PATH." >&2
+    echo "Build it first with: cargo build --release --bin wt-radar" >&2
+    exit 1
+  fi
+fi
+
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/wt-radar-e2e.XXXXXX")"
+MAIN_WT="${TMP_ROOT}/main"
+AGENT_A_WT="${TMP_ROOT}/agent-a"
+AGENT_B_WT="${TMP_ROOT}/agent-b"
+JSON_OUT="${TMP_ROOT}/status.json"
+SARIF_OUT="${TMP_ROOT}/status.sarif"
+
+cleanup() {
+  local exit_code=$?
+  if [[ -d "${MAIN_WT}" ]]; then
+    git -C "${MAIN_WT}" worktree remove --force "${AGENT_A_WT}" >/dev/null 2>&1 || true
+    git -C "${MAIN_WT}" worktree remove --force "${AGENT_B_WT}" >/dev/null 2>&1 || true
+  fi
+  rm -rf "${TMP_ROOT}"
+  exit "${exit_code}"
+}
+trap cleanup EXIT
+
+log() {
+  printf '[e2e-multi-worktree] %s\n' "$*"
+}
+
+log "Using binary: ${WT_RADAR_BIN}"
+log "Creating temporary git repo at ${MAIN_WT}"
+
+mkdir -p "${MAIN_WT}/src" "${MAIN_WT}/db/migrations"
+git -C "${MAIN_WT}" init -b main >/dev/null
+git -C "${MAIN_WT}" config user.name "wt-radar-e2e"
+git -C "${MAIN_WT}" config user.email "e2e@wt-radar.dev"
+
+# Seed .wtradar.toml enabling all tiers and built-in critical assets
+cat > "${MAIN_WT}/.wtradar.toml" <<'EOF'
+version = 1
+
+[severity]
+tier1_path = "info"
+tier2_hunk = "warn"
+tier3_ast_semantic = "warn"
+tier4_critical_asset = "block"
+hunk_proximity_lines = 5
+
+[critical_assets]
+enable_builtins = true
+
+[ast]
+enabled = true
+
+[ast.languages]
+rust = true
+typescript = true
+javascript = true
+python = true
+go = true
+java = true
+kotlin = true
+EOF
+
+# Seed Tier 1 target: long file so edits at top and bottom do NOT overlap by hunk or symbol
+cat > "${MAIN_WT}/src/config.rs" <<'EOF'
+pub const SERVICE_NAME: &str = "billing-api";
+pub const REGION_DEFAULT: &str = "us-east-1";
+// padding line 03
+// padding line 04
+// padding line 05
+// padding line 06
+// padding line 07
+// padding line 08
+// padding line 09
+// padding line 10
+// padding line 11
+// padding line 12
+// padding line 13
+// padding line 14
+// padding line 15
+// padding line 16
+// padding line 17
+// padding line 18
+// padding line 19
+// padding line 20
+// padding line 21
+// padding line 22
+// padding line 23
+// padding line 24
+// padding line 25
+// padding line 26
+// padding line 27
+// padding line 28
+// padding line 29
+// padding line 30
+pub const MAX_RETRIES: u32 = 3;
+pub const TIMEOUT_MS: u64 = 5000;
+EOF
+
+# Seed Tier 2 target: overlapping hunk in lines 5-12
+cat > "${MAIN_WT}/src/router.rs" <<'EOF'
+pub fn route_path(path: &str) -> &'static str {
+    match path {
+        "/healthz" => "ok",
+        "/readyz" => "ready",
+        "/v1/orders" => "orders_handler",
+        "/v1/invoices" => "invoices_handler",
+        "/v1/customers" => "customers_handler",
+        _ => "not_found",
+    }
+}
+EOF
+
+# Seed Tier 3 targets: TypeScript & Rust signature/caller pairs
+cat > "${MAIN_WT}/src/billing.ts" <<'EOF'
+export interface InvoiceInput {
+  accountId: string;
+  amountCents: number;
+}
+
+export function calculateInvoiceTotal(input: InvoiceInput): number {
+  const tax = Math.round(input.amountCents * 0.08);
+  return input.amountCents + tax;
+}
+
+export function buildReceipt(accountId: string, amountCents: number): string {
+  const total = calculateInvoiceTotal({ accountId, amountCents });
+  return `${accountId}:${total}`;
+}
+EOF
+
+cat > "${MAIN_WT}/src/pricing.rs" <<'EOF'
+pub struct Quote {
+    pub subtotal_cents: u64,
+    pub discount_bps: u32,
+}
+
+pub fn compute_price(subtotal_cents: u64, discount_bps: u32) -> u64 {
+    let discount = (subtotal_cents * u64::from(discount_bps)) / 10_000;
+    subtotal_cents.saturating_sub(discount)
+}
+
+pub fn render_quote(q: &Quote) -> String {
+    let total = compute_price(q.subtotal_cents, q.discount_bps);
+    format!("total={total}")
+}
+EOF
+
+# Seed Tier 4 targets: lockfile + SQL migration
+cat > "${MAIN_WT}/Cargo.lock" <<'EOF'
+# This file is automatically @generated by Cargo.
+version = 3
+
+[[package]]
+name = "demo"
+version = "0.1.0"
+EOF
+
+cat > "${MAIN_WT}/db/migrations/001_init.sql" <<'EOF'
+CREATE TABLE accounts (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+EOF
+
+git -C "${MAIN_WT}" add .
+git -C "${MAIN_WT}" commit -m "chore: seed baseline repository" >/dev/null
+
+log "Creating linked worktrees: agent-a and agent-b"
+git -C "${MAIN_WT}" worktree add -b feat/agent-a "${AGENT_A_WT}" main >/dev/null
+git -C "${MAIN_WT}" worktree add -b feat/agent-b "${AGENT_B_WT}" main >/dev/null
+
+# --- Simulate Tier 1 (Path collision, distant non-overlapping lines) ---
+sed -i.bak 's/billing-api/billing-api-v2/' "${AGENT_A_WT}/src/config.rs" && rm -f "${AGENT_A_WT}/src/config.rs.bak"
+sed -i.bak 's/TIMEOUT_MS: u64 = 5000;/TIMEOUT_MS: u64 = 10000;/' "${AGENT_B_WT}/src/config.rs" && rm -f "${AGENT_B_WT}/src/config.rs.bak"
+
+# --- Simulate Tier 2 (Hunk overlap on lines 5-7) ---
+sed -i.bak 's/"orders_handler"/"orders_v2_handler"/' "${AGENT_A_WT}/src/router.rs" && rm -f "${AGENT_A_WT}/src/router.rs.bak"
+sed -i.bak 's/"invoices_handler"/"invoices_v2_handler"/' "${AGENT_B_WT}/src/router.rs" && rm -f "${AGENT_B_WT}/src/router.rs.bak"
+
+# --- Simulate Tier 3 (AST semantic signature + call collision in TS & Rust) ---
+cat > "${AGENT_A_WT}/src/billing.ts" <<'EOF'
+export interface InvoiceInput {
+  accountId: string;
+  amountCents: number;
+  currency: "USD" | "EUR";
+}
+
+export function calculateInvoiceTotal(input: InvoiceInput, taxRate: number): number {
+  const tax = Math.round(input.amountCents * taxRate);
+  return input.amountCents + tax;
+}
+
+export function buildReceipt(accountId: string, amountCents: number): string {
+  const total = calculateInvoiceTotal({ accountId, amountCents, currency: "USD" }, 0.08);
+  return `${accountId}:${total}`;
+}
+EOF
+
+cat > "${AGENT_B_WT}/src/billing.ts" <<'EOF'
+export interface InvoiceInput {
+  accountId: string;
+  amountCents: number;
+}
+
+export function calculateInvoiceTotal(input: InvoiceInput): number {
+  const tax = Math.round(input.amountCents * 0.08);
+  return input.amountCents + tax;
+}
+
+export function buildReceipt(accountId: string, amountCents: number): string {
+  const total = calculateInvoiceTotal({ accountId, amountCents });
+  return `RECEIPT(${accountId})=${total}`;
+}
+EOF
+
+cat > "${AGENT_A_WT}/src/pricing.rs" <<'EOF'
+pub struct Quote {
+    pub subtotal_cents: u64,
+    pub discount_bps: u32,
+}
+
+pub fn compute_price(subtotal_cents: u64, discount_bps: u32, tax_bps: u32) -> u64 {
+    let discount = (subtotal_cents * u64::from(discount_bps)) / 10_000;
+    let taxed = subtotal_cents.saturating_sub(discount);
+    taxed + (taxed * u64::from(tax_bps)) / 10_000
+}
+
+pub fn render_quote(q: &Quote) -> String {
+    let total = compute_price(q.subtotal_cents, q.discount_bps, 500);
+    format!("total={total}")
+}
+EOF
+
+cat > "${AGENT_B_WT}/src/pricing.rs" <<'EOF'
+pub struct Quote {
+    pub subtotal_cents: u64,
+    pub discount_bps: u32,
+}
+
+pub fn compute_price(subtotal_cents: u64, discount_bps: u32) -> u64 {
+    let discount = (subtotal_cents * u64::from(discount_bps)) / 10_000;
+    subtotal_cents.saturating_sub(discount)
+}
+
+pub fn render_quote(q: &Quote) -> String {
+    let total = compute_price(q.subtotal_cents, q.discount_bps);
+    format!("USD_CENTS={total}")
+}
+EOF
+
+# --- Simulate Tier 4 (Critical Asset guard: Cargo.lock & SQL migration) ---
+printf '\n# agent-a lock update\n' >> "${AGENT_A_WT}/Cargo.lock"
+printf '\n# agent-b lock update\n' >> "${AGENT_B_WT}/Cargo.lock"
+
+printf '\nALTER TABLE accounts ADD COLUMN tier TEXT DEFAULT '\''free'\'';\n' >> "${AGENT_A_WT}/db/migrations/001_init.sql"
+printf '\nALTER TABLE accounts ADD COLUMN org_id UUID;\n' >> "${AGENT_B_WT}/db/migrations/001_init.sql"
+
+log "Running wt-radar status --json from ${AGENT_A_WT}"
+"${WT_RADAR_BIN}" status --path "${AGENT_A_WT}" --json > "${JSON_OUT}"
+
+log "Running wt-radar status --sarif from ${AGENT_A_WT}"
+"${WT_RADAR_BIN}" status --path "${AGENT_A_WT}" --sarif > "${SARIF_OUT}"
+
+log "Validating JSON and SARIF 2.1.0 outputs across all 4 collision tiers"
+python3 - "${JSON_OUT}" "${SARIF_OUT}" <<'PY'
+import json
+import sys
+
+json_path, sarif_path = sys.argv[1], sys.argv[2]
+
+with open(json_path, "r", encoding="utf-8") as f:
+    report = json.load(f)
+
+worktrees = report.get("worktrees", [])
+collisions = report.get("collisions", [])
+
+assert len(worktrees) >= 3, f"Expected >= 3 worktrees (main, agent-a, agent-b), got {len(worktrees)}"
+assert len(collisions) >= 4, f"Expected >= 4 collisions across tiers, got {len(collisions)}"
+
+tiers_found = {c.get("tier") for c in collisions}
+expected_tiers = {
+    "tier1_path",
+    "tier2_hunk",
+    "tier3_ast_semantic",
+    "tier4_critical_asset",
+}
+missing_tiers = expected_tiers - tiers_found
+assert not missing_tiers, f"Missing expected collision tiers: {sorted(missing_tiers)} (found: {sorted(tiers_found)})"
+
+critical_paths = {
+    c.get("local_path")
+    for c in collisions
+    if c.get("tier") == "tier4_critical_asset"
+}
+assert any(p in critical_paths for p in ("Cargo.lock", "db/migrations/001_init.sql")), (
+    f"Expected Tier 4 critical asset collision on Cargo.lock or db/migrations/001_init.sql, got {critical_paths}"
+)
+
+with open(sarif_path, "r", encoding="utf-8") as f:
+    sarif = json.load(f)
+
+assert sarif.get("version") == "2.1.0", f"Expected SARIF version 2.1.0, got {sarif.get('version')}"
+runs = sarif.get("runs", [])
+assert len(runs) == 1, f"Expected 1 SARIF run, got {len(runs)}"
+results = runs[0].get("results", [])
+assert len(results) >= 4, f"Expected >= 4 SARIF results, got {len(results)}"
+
+print(
+    f"PASS: detected {len(worktrees)} worktrees, {len(collisions)} collisions across tiers "
+    f"{sorted(tiers_found)}, and {len(results)} SARIF 2.1.0 results."
+)
+PY
+
+log "E2E multi-worktree test passed cleanly."

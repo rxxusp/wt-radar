@@ -1,0 +1,328 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (dry run when dispatched manually)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+
+env:
+  REGISTRY: ghcr.io
+  HUB_IMAGE: ghcr.io/wt-radar/wt-radar-hub
+  CLI_IMAGE: ghcr.io/wt-radar/wt-radar
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Plan cargo-dist Release
+    runs-on: ubuntu-latest
+    outputs:
+      val: ${{ steps.plan.outputs.manifest }}
+      tag: ${{ steps.plan.outputs.tag }}
+      tag-flag: ${{ steps.plan.outputs.tag-flag }}
+      publishing: ${{ steps.plan.outputs.publishing }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install cargo-dist
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Generate cargo-dist plan
+        id: plan
+        run: |
+          TAG="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
+          dist plan --tag="$TAG" --output-format=json > dist-manifest.json
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "tag-flag=--tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publishing=$([ '${{ github.event_name }}' = 'push' ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "manifest<<EOF" >> "$GITHUB_OUTPUT"
+          cat dist-manifest.json >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+  build-binaries:
+    name: Build Release Artifacts (${{ matrix.target }})
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-14
+            archive: tar.xz
+          - target: x86_64-apple-darwin
+            runner: macos-13
+            archive: tar.xz
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+            archive: tar.xz
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            archive: tar.xz
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+            archive: tar.xz
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+            archive: tar.xz
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            archive: zip
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain for target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Install Linux musl/protobuf dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler musl-tools
+
+      - name: Install macOS protobuf
+        if: runner.os == 'macOS'
+        run: brew install protobuf
+
+      - name: Install cargo-dist
+        shell: bash
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build local artifacts with cargo-dist
+        shell: bash
+        run: |
+          dist build --artifacts=local --target=${{ matrix.target }} --output-format=json > build-manifest.json
+          mkdir -p target/distrib
+
+      - name: Generate SLSA Level 3 build provenance attestation
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "target/distrib/*.tar.xz\ntarget/distrib/*.zip"
+
+      - name: Upload target artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-${{ matrix.target }}
+          path: target/distrib/*
+          if-no-files-found: error
+
+  build-global-installers:
+    name: Build Installers (Homebrew, Shell, PowerShell, Winget) & CycloneDX SBOM
+    needs:
+      - plan
+      - build-binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-dist and cargo-cyclonedx
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            https://github.com/axodotdev/cargo-dist/releases/latest/download/cargo-dist-installer.sh | sh
+          cargo install --locked cargo-cyclonedx
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Download binary artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: artifacts-*
+          path: target/distrib
+          merge-multiple: true
+
+      - name: Build global installers via cargo-dist
+        run: dist build --artifacts=global --output-format=json > global-manifest.json
+
+      - name: Generate CycloneDX SBOM from Cargo workspace
+        run: |
+          cargo cyclonedx --format json --spec-version 1.5 --override-filename wt-radar-workspace
+          mv wt-radar-workspace.cdx.json target/distrib/wt-radar-${{ needs.plan.outputs.tag }}.cdx.json
+
+      - name: Generate repository SBOM via Anchore Syft
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: target/distrib/wt-radar-repo-${{ needs.plan.outputs.tag }}.cdx.json
+          upload-artifact: false
+
+      - name: Compute SHA-256 checksums
+        working-directory: target/distrib
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Install Cosign for keyless signing
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign checksum manifest and SBOMs with Cosign keyless (Sigstore OIDC)
+        if: github.event_name == 'push'
+        working-directory: target/distrib
+        run: |
+          for file in SHA256SUMS.txt wt-radar-${{ needs.plan.outputs.tag }}.cdx.json; do
+            cosign sign-blob --yes \
+              --bundle "${file}.sigstore.json" \
+              "${file}"
+          done
+
+      - name: Attest release checksums (SLSA Level 3)
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "target/distrib/SHA256SUMS.txt"
+
+      - name: Upload bundled release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: target/distrib/*
+
+  publish-containers:
+    name: Build & Sign Multi-Arch OCI Images
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: hub
+            dockerfile: deploy/docker/Dockerfile.hub
+            image: ghcr.io/wt-radar/wt-radar-hub
+          - name: cli
+            dockerfile: deploy/docker/Dockerfile.cli
+            image: ghcr.io/wt-radar/wt-radar
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ matrix.image }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push multi-arch OCI image (linux/amd64, linux/arm64)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Install Cosign
+        if: github.event_name == 'push'
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign container image digest with Cosign keyless
+        if: github.event_name == 'push'
+        run: |
+          cosign sign --yes "${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+
+      - name: Attest OCI image provenance (SLSA Level 3)
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ matrix.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  publish-github-release:
+    name: Publish GitHub Release & Crates.io
+    needs:
+      - plan
+      - build-global-installers
+      - publish-containers
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: target/distrib
+
+      - name: Create GitHub Release with binaries, installers, SBOMs & signatures
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.plan.outputs.tag }}
+          name: "wt-radar ${{ needs.plan.outputs.tag }}"
+          generate_release_notes: true
+          files: target/distrib/*
+
+      - name: Publish Winget package manifest (when WINGET_GITHUB_TOKEN is configured)
+        if: ${{ secrets.WINGET_GITHUB_TOKEN != '' }}
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: wt-radar.wt-radar
+          token: ${{ secrets.WINGET_GITHUB_TOKEN }}
+
+      - name: Publish crates to crates.io (when CARGO_REGISTRY_TOKEN is configured)
+        if: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          cargo publish -p wt-radar-proto --locked
+          sleep 20
+          cargo publish -p wt-radar-core --locked
+          sleep 20
+          cargo publish -p wt-radar-cli --locked
+          cargo publish -p wt-radar-hub --locked
