@@ -1,0 +1,297 @@
+# wt-radar
+
+**Stop parallel AI coding agents and teammates in Git worktrees from silently colliding on the same functions, hunks, lockfiles, and database migrations—before anyone hits `git commit`.**
+
+[![CI](https://github.com/wt-radar/wt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/wt-radar/wt-radar/actions/workflows/ci.yml)
+[![Security](https://github.com/wt-radar/wt-radar/actions/workflows/security.yml/badge.svg)](https://github.com/wt-radar/wt-radar/actions/workflows/security.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-APACHE)
+[![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
+
+`wt-radar` is a lightweight, open-source Rust daemon, CLI, TUI, Native MCP Server, and optional zero-code coordination Hub (`wt-radar-hub`) that monitors all linked Git worktrees locally and across your engineering team in real time.
+
+---
+
+## 10-Second MCP Collision Demo
+
+> Recorded with [`docs/vhs/mcp-collision-demo.tape`](docs/vhs/mcp-collision-demo.tape) (also see [`docs/vhs/tui-demo.tape`](docs/vhs/tui-demo.tape)).
+
+![wt-radar 10-second MCP collision catch demo](docs/assets/demo.gif)
+
+```text
+~/acme-billing (wt:3 ⚡2) $ wt-radar status
+WORKTREES (3 active, 18.4 MB RSS, scan 11 ms)
+  main     (main)         clean
+  agent-a  (feat/agent-a) 3 modified  [agent: claude]
+  agent-b  (feat/agent-b) 3 modified  [agent: cursor]
+
+COLLISIONS (2 active)
+  BLOCK  tier4_critical_asset  db/migrations/001_init.sql     agent-a <-> agent-b  rule: builtin:migration:dir
+  WARN   tier3_ast_semantic    src/billing.ts:6-10            agent-a <-> agent-b  symbol: calculateInvoiceTotal
+
+~/acme-billing (wt:3 ⚡2) $ # Agent B invokes MCP tool: check_collision("db/migrations/001_init.sql")
+{
+  "action": "block",
+  "tier": "tier4_critical_asset",
+  "severity": "block",
+  "rule_id": "builtin:migration:dir",
+  "remote_worktree_id": "agent-a",
+  "guidance": "Concurrent edit on protected migration asset. Coordinate with agent-a or create a new migration."
+}
+```
+
+---
+
+## Quick Install
+
+Pick your preferred one-line installer (ships both `wt-radar` and `wt-radar-hub`):
+
+```bash
+# macOS / Linux (Homebrew)
+brew install wt-radar/tap/wt-radar
+
+# macOS / Linux (Shell installer via cargo-dist)
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/wt-radar/wt-radar/releases/latest/download/wt-radar-cli-installer.sh | sh
+
+# Cargo (Rust 1.80+)
+cargo install wt-radar-cli wt-radar-hub
+
+# Windows (PowerShell / Winget)
+winget install wt-radar.wt-radar
+# or: irm https://github.com/wt-radar/wt-radar/releases/latest/download/wt-radar-cli-installer.ps1 | iex
+
+# Container Images (multi-arch linux/amd64 & linux/arm64, distroless nonroot)
+docker pull ghcr.io/wt-radar/wt-radar-hub:1.0.0
+docker pull ghcr.io/wt-radar/wt-radar:1.0.0
+```
+
+Initialize Policy-as-Code and inspect your repository in seconds:
+
+```bash
+wt-radar init              # creates .wtradar.toml
+wt-radar status            # 4-tier collision scan across all linked worktrees
+wt-radar watch             # start background daemon + local IPC socket
+wt-radar tui               # open live interactive dashboard
+```
+
+---
+
+## Verified Performance & Resource Ceilings
+
+`wt-radar` enforces hard local resource budgets (`< 30 MB` RSS, `< 1%` CPU, `< 50 ms` incremental check) using pure-Rust `gix` (no `git` CLI subprocesses), native OS filesystem watchers (`notify`) with adaptive burst shedding, and embedded Tree-sitter parsers.
+
+| Benchmark Metric (100,000-File Monorepo, 20 Active Worktrees) | Engineering Budget | Measured (`wt-radar-bench` v1.0.0) | Status |
+| :--- | :---: | :---: | :---: |
+| Incremental collision detection latency (p95) | `< 50 ms` | _Pending Step 2 CI capture_ | Budget enforced in CI |
+| Steady-state daemon memory footprint (RSS) | `< 30 MB` | _Pending Step 2 CI capture_ | Budget enforced in CI |
+| Idle / steady-state CPU utilization | `< 1.0%` | _Pending Step 2 CI capture_ | Budget enforced in CI |
+| 100k-path salted BLAKE3 hashing throughput | `> 250k paths/sec` | _Pending Step 2 CI capture_ | Budget enforced in CI |
+
+Reproduce locally at any time:
+
+```bash
+cargo run --release -p wt-radar-bench -- --files 100000 --assert-budgets
+```
+
+---
+
+## 60-Second Self-Hosted Demo (Team Box)
+
+Spin up a zero-code `wt-radar-hub` coordination server with live Prometheus metrics and a pre-provisioned Grafana dashboard in under a minute—no external database required:
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+Services exposed locally:
+
+| Service | Endpoint | Purpose |
+| :--- | :--- | :--- |
+| **`wt-radar-hub` gRPC** | `localhost:50051` | Bidirectional `HubSyncService` (`StreamSync`, `Heartbeat`, `GetClusterState`, `CheckHealth`) |
+| **`wt-radar-hub` HTTP** | `http://localhost:9090/metrics` | Prometheus metrics, `/healthz`, `/readyz`, and `/api/v1/cluster` |
+| **Prometheus** | `http://localhost:9091` | Scrapes `wt-radar-hub:9090/metrics` |
+| **Grafana** | `http://localhost:3000` | Prebuilt **wt-radar Hub** dashboard (active worktrees, collisions by tier, sync latency, leases) |
+
+Point any local daemon at the hub with your shared team salt:
+
+```bash
+export WT_RADAR_SALT="replace-with-team-256bit-secret"
+wt-radar watch --hub http://localhost:50051
+```
+
+Stop and clean up with `docker compose -f deploy/docker-compose.yml down -v`.
+
+---
+
+## 4-Level Collision Engine
+
+Every edit across local linked worktrees—or synced remote worktrees—is evaluated through four progressively deeper tiers:
+
+| Tier | Name | Default Severity | What It Catches |
+| :--- | :--- | :---: | :--- |
+| **Tier 1** | `tier1_path` | `info` | Same normalized file path (`path_hash`) modified, renamed, or deleted across two worktrees. |
+| **Tier 2** | `tier2_hunk` | `warn` | Overlapping or nearby diff line hunks (`hunk_proximity_lines = 5` by default) computed against merge-base. |
+| **Tier 3** | `tier3_ast_semantic` | `warn` | Tree-sitter AST collisions across TypeScript, JavaScript, Python, Rust, Go, Java, and C++—detecting when Worktree A alters a function/class/struct/interface signature or export that Worktree B is editing or calling. |
+| **Tier 4** | `tier4_critical_asset` | `block` | Concurrent mutations to high-blast-radius assets: 26 built-in rules for lockfiles (`Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `uv.lock`, `go.sum`, etc.), DB migrations (`**/migrations/**`, Prisma, Alembic), IaC (`*.tf`, Helm, K8s, Dockerfiles), wire schemas (`*.proto`, OpenAPI, GraphQL), plus custom `[[critical_assets.protected_globs]]`. |
+
+---
+
+## Privacy-by-Architecture (Zero-Code BLAKE3 Sync)
+
+`wt-radar-hub` **never receives, inspects, or stores your source code, file paths, branch names, or symbol names**.
+
+- Before leaving your machine, `SaltedHasher` derives a 256-bit keyed BLAKE3 key from your organization salt (`WT_RADAR_SALT`, KDF context `"wt-radar v1 salted-hash key derivation"`) and computes domain-separated 64-char hex digests for `repo_hash`, `path_hash`, `branch_hash`, `symbol_hash`, and `signature_hash`.
+- Protobuf conversion (`wt-radar-proto`) physically strips all plaintext local fields (`local_path`, `local_branch`, `local_root`, `local_name`) at the type boundary.
+- Ephemeral worktree leases expire automatically after `60s` (`lease_ttl_secs`) without a `Heartbeat`, ensuring closed laptops and crashed containers never leave ghost conflicts.
+- Supports **mTLS** (`ca_cert_path`, `client_cert_path`, `client_key_path`), **OIDC/JWT** Bearer authentication, and **Air-Gapped** single-VPC deployments.
+
+See [`docs/privacy-and-security.md`](docs/privacy-and-security.md) for the full threat model and wire audit.
+
+---
+
+## Native MCP Server for AI Coding Agents
+
+`wt-radar` ships a native Model Context Protocol server built on the official Rust `rmcp` SDK, supporting both **stdio** and **Streamable HTTP** (`--transport stdio|http --bind 127.0.0.1:3849`).
+
+Exposed MCP tools:
+- `check_collision(file_path, line_start?, line_end?, worktree_id?)` — returns `allow | warn | block` with colliding worktrees and actionable agent guidance.
+- `list_worktrees()` — lists all active local and synced peer worktrees.
+- `list_collisions(min_severity?)` — queries active collisions filtered by severity.
+- `get_policy()` — inspects `.wtradar.toml` rules and critical asset globs.
+
+### Quick MCP Config (Claude Code / Cursor / Antigravity)
+
+```json
+{
+  "mcpServers": {
+    "wt-radar": {
+      "command": "wt-radar",
+      "args": ["mcp", "--transport", "stdio"]
+    }
+  }
+}
+```
+
+Or run Streamable HTTP for shared container/remote agent sandboxes:
+
+```bash
+wt-radar mcp --transport http --bind 127.0.0.1:3849
+```
+
+Full agent setup guides and system-prompt guardrails live in [`docs/mcp-integration.md`](docs/mcp-integration.md).
+
+---
+
+## Self-Hosted Deployment & Scaling Matrix
+
+| Profile | Scale | Storage & Pub/Sub | Auth & Network | Deployment Artifact |
+| :--- | :--- | :--- | :--- | :--- |
+| **Solo / Local** | 1 dev, N agents | Local in-memory + Unix socket / Named pipe | Local OS permissions (`0600`) | [`docs/systemd/wt-radar.service`](docs/systemd/wt-radar.service), [`docs/launchd/dev.wtradar.daemon.plist`](docs/launchd/dev.wtradar.daemon.plist) |
+| **Team Box** | 1–50 devs | Embedded SQLite (WAL) or in-memory | Optional mTLS / OIDC | [`deploy/docker-compose.yml`](deploy/docker-compose.yml) |
+| **Enterprise Fleet** | 50–5,000+ devs | PostgreSQL + Valkey/Redis or NATS | mTLS + OIDC/JWKS + Multi-AZ HPA | [`deploy/helm/wt-radar-hub/`](deploy/helm/wt-radar-hub/) & [`deploy/docker-compose.fleet.yml`](deploy/docker-compose.fleet.yml) |
+| **Air-Gapped / Regulated** | Any | Private registry + internal Postgres/Valkey | Mandatory internal PKI mTLS + deny-all egress `NetworkPolicy` | [`deploy/helm/wt-radar-hub/values-airgapped.yaml`](deploy/helm/wt-radar-hub/values-airgapped.yaml) |
+
+See [`docs/deployment.md`](docs/deployment.md) for production runbooks, webhooks (Slack, Discord, Mattermost), and OpenTelemetry/Prometheus observability.
+
+---
+
+## Policy-as-Code (`.wtradar.toml`)
+
+Commit `.wtradar.toml` to your repository root to standardize severity thresholds, protected globs, watcher burst protection, AST languages, and Hub sync settings across humans, CI, and MCP agents:
+
+```toml
+version = 1
+
+[severity]
+tier1_path = "info"
+tier2_hunk = "warn"
+tier3_ast_semantic = "warn"
+tier4_critical_asset = "block"
+hunk_proximity_lines = 5
+
+[critical_assets]
+enable_builtins = true
+
+[[critical_assets.protected_globs]]
+id = "billing-migrations"
+pattern = "db/migrations/**/*.sql"
+severity = "block"
+reason = "Database migrations must be sequenced by one worktree at a time."
+
+[resources]
+max_rss_mb = 30
+max_cpu_percent = 1.0
+
+[hub]
+enabled = false
+# endpoint = "https://wt-radar-hub.internal:50051"
+lease_ttl_secs = 60
+heartbeat_interval_secs = 20
+salt_env_var = "WT_RADAR_SALT"
+```
+
+Complete schema documentation: [`docs/policy-reference.md`](docs/policy-reference.md).
+
+---
+
+## Shell Prompt (`tmux` / Starship) & IDE Extensions
+
+### Starship (`~/.config/starship.toml`)
+
+```toml
+[custom.wt_radar]
+command = "wt-radar prompt --format starship --quiet-clean"
+when = "git rev-parse --is-inside-work-tree >/dev/null 2>&1"
+format = "[$output]($style) "
+style = "bold yellow"
+```
+
+### tmux (`~/.tmux.conf`)
+
+```tmux
+set -g status-right '#(wt-radar prompt --format tmux) | %H:%M '
+```
+
+Displays `wt:3 ⚡1` when collisions are active (or `wt:3 ✓` when clean).
+
+### Thin Open-Source IDE Extensions
+
+Both extensions connect directly to the local `wt-radar watch` daemon over NDJSON Unix domain sockets (`$XDG_RUNTIME_DIR/wt-radar.sock` / `$TMPDIR/wt-radar-<user>.sock`) or Windows named pipes (`\\.\pipe\wt-radar`) with zero heavy gRPC dependencies:
+
+- **VS Code & Cursor** ([`extensions/vscode/`](extensions/vscode/)): inline gutter badges (`info`/`warn`/`block`), hover tooltips with colliding worktree/agent/lines, Problems panel diagnostics, and clickable `wt:N ⚡C` status bar QuickPick.
+- **JetBrains IDEs** ([`extensions/jetbrains/`](extensions/jetbrains/)): IntelliJ IDEA, RustRover, WebStorm, GoLand, and PyCharm (2024.2+) Kotlin plugin with line markers, status bar widget, and settings configurable.
+
+---
+
+## CI / GitHub Action
+
+Gate pull requests and upload SARIF 2.1.0 collision alerts directly to GitHub Code Scanning using the bundled composite action (`action.yml`):
+
+```yaml
+- name: Check active worktree collision risk
+  uses: wt-radar/wt-radar@v1
+  with:
+    fail-on-severity: block
+    upload-sarif: true
+```
+
+---
+
+## Documentation
+
+- [Architecture & Data Flow](docs/architecture.md)
+- [Privacy, Cryptography & Security Model](docs/privacy-and-security.md)
+- [Native MCP Integration Guide](docs/mcp-integration.md)
+- [Self-Hosted Deployment Guide](docs/deployment.md)
+- [`.wtradar.toml` Policy Reference](docs/policy-reference.md)
+- [Contributing](CONTRIBUTING.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+---
+
+## License
+
+Dual-licensed under either of:
+
+- **Apache License, Version 2.0** ([`LICENSE-APACHE`](LICENSE-APACHE))
+- **MIT License** ([`LICENSE-MIT`](LICENSE-MIT))
+
+at your option.

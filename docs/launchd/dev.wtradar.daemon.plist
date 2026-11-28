@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.wtradar.daemon</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/wt-radar</string>
+        <string>watch</string>
+        <string>--path</string>
+        <string>/Users/YOUR_USERNAME/src/my-repo</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>RUST_LOG</key>
+        <string>wt_radar=info</string>
+        <!-- Optional: set WT_RADAR_SALT and WT_RADAR_OIDC_TOKEN when syncing to wt-radar-hub -->
+        <!-- <key>WT_RADAR_SOCKET</key> -->
+        <!-- <string>/tmp/wt-radar.sock</string> -->
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>LowPriorityIO</key>
+    <true/>
+
+    <key>Nice</key>
+    <integer>10</integer>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/wt-radar-daemon.stdout.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/wt-radar-daemon.stderr.log</string>
+</dict>
+</plist>

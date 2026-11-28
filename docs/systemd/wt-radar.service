@@ -1,0 +1,28 @@
+[Unit]
+Description=wt-radar Local Worktree Collision Radar Daemon
+Documentation=https://github.com/wt-radar/wt-radar/blob/main/docs/deployment.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust --path to your primary Git repository or configure per-repo instances via template units.
+ExecStart=%h/.cargo/bin/wt-radar watch --path %h/src/my-repo
+Restart=on-failure
+RestartSec=3
+Environment=RUST_LOG=wt_radar=info
+# Optional: override local IPC socket path (defaults to $XDG_RUNTIME_DIR/wt-radar.sock)
+# Environment=WT_RADAR_SOCKET=%t/wt-radar.sock
+# Optional: organization salt & OIDC token for zero-code wt-radar-hub sync
+# EnvironmentFile=-%h/.config/wt-radar/env
+
+# Hardened resource ceilings matching .wtradar.toml defaults (< 30 MB RSS, < 1% CPU)
+# Compatible with unprivileged `systemd --user` managers (avoids mount-namespace directives
+# such as PrivateTmp/ProtectSystem/ProtectHome that require CAP_SYS_ADMIN and fail with 226/NAMESPACE).
+MemoryMax=64M
+MemoryHigh=32M
+CPUQuota=10%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
