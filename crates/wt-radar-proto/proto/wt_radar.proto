@@ -1,0 +1,199 @@
+syntax = "proto3";
+
+package wt_radar.v1;
+
+// Zero-code privacy-by-architecture synchronization service for wt-radar.
+// Wire messages transmit ONLY salted BLAKE3 hashes of repository identifiers,
+// file paths, branch names, AST symbol identities/signatures, line ranges,
+// lease TTL metadata, and collision events. Raw source code is NEVER sent.
+service HubSyncService {
+  // Bidirectional streaming synchronization of hashed worktree state deltas
+  // and real-time collision/expiration broadcasts.
+  rpc StreamSync(stream SyncDelta) returns (stream HubBroadcast);
+
+  // Renews a worktree's ephemeral lease TTL on the hub.
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatAck);
+
+  // Retrieves the active hashed cluster state for a repository.
+  rpc GetClusterState(GetClusterStateRequest) returns (GetClusterStateResponse);
+
+  // Health check endpoint for load balancers, Kubernetes probes, and CLI diagnostics.
+  rpc CheckHealth(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+enum ChangeKind {
+  CHANGE_KIND_UNSPECIFIED = 0;
+  CHANGE_KIND_ADDED = 1;
+  CHANGE_KIND_MODIFIED = 2;
+  CHANGE_KIND_DELETED = 3;
+  CHANGE_KIND_RENAMED = 4;
+}
+
+enum SymbolKind {
+  SYMBOL_KIND_UNSPECIFIED = 0;
+  SYMBOL_KIND_FUNCTION = 1;
+  SYMBOL_KIND_METHOD = 2;
+  SYMBOL_KIND_STRUCT = 3;
+  SYMBOL_KIND_CLASS = 4;
+  SYMBOL_KIND_INTERFACE = 5;
+  SYMBOL_KIND_TRAIT = 6;
+  SYMBOL_KIND_ENUM = 7;
+  SYMBOL_KIND_TYPE_ALIAS = 8;
+  SYMBOL_KIND_CONSTANT = 9;
+  SYMBOL_KIND_MODULE = 10;
+  SYMBOL_KIND_IMPORT = 11;
+  SYMBOL_KIND_OTHER = 12;
+}
+
+enum CollisionTier {
+  COLLISION_TIER_UNSPECIFIED = 0;
+  COLLISION_TIER_TIER1_PATH = 1;
+  COLLISION_TIER_TIER2_HUNK = 2;
+  COLLISION_TIER_TIER3_AST_SEMANTIC = 3;
+  COLLISION_TIER_TIER4_CRITICAL_ASSET = 4;
+}
+
+enum Severity {
+  SEVERITY_UNSPECIFIED = 0;
+  SEVERITY_INFO = 1;
+  SEVERITY_WARN = 2;
+  SEVERITY_BLOCK = 3;
+}
+
+// 1-indexed inclusive line range within a file.
+message LineRange {
+  uint32 start_line = 1;
+  uint32 end_line = 2;
+}
+
+// Hashed representation of an AST symbol touched in a file.
+message HashedSymbol {
+  // Salted BLAKE3 hex digest of (path, kind, qualified_name).
+  string symbol_hash = 1;
+  SymbolKind kind = 2;
+  LineRange range = 3;
+  // Salted BLAKE3 hex digest of the normalized symbol signature/interface.
+  string signature_hash = 4;
+}
+
+// Hashed representation of changes to a single file within a worktree.
+message FileChange {
+  // Salted BLAKE3 hex digest of the repository-relative normalized path.
+  string path_hash = 1;
+  ChangeKind kind = 2;
+  repeated LineRange hunks = 3;
+  repeated HashedSymbol symbols = 4;
+  bool is_critical_asset = 5;
+  string critical_rule_id = 6;
+  uint64 modified_at_ms = 7;
+}
+
+// Ephemeral state snapshot for a single Git worktree (human or AI agent).
+message WorktreeState {
+  string worktree_id = 1;
+  // Salted BLAKE3 hex digest of the canonical repository identifier.
+  string repo_hash = 2;
+  // Salted BLAKE3 hex digest of the active branch or detached ref.
+  string branch_hash = 3;
+  // Opaque developer/user identifier (e.g., OIDC sub or handle).
+  string developer_id = 4;
+  // Optional AI agent identifier when the worktree is driven by an agent.
+  string agent_id = 5;
+  // Git HEAD commit SHA or salted hash of the base commit.
+  string base_commit_hash = 6;
+  repeated FileChange changes = 7;
+  uint64 updated_at_ms = 8;
+  uint32 lease_ttl_secs = 9;
+}
+
+// Detected collision across two concurrent worktrees.
+message CollisionEvent {
+  string event_id = 1;
+  string repo_hash = 2;
+  string path_hash = 3;
+  CollisionTier tier = 4;
+  Severity severity = 5;
+  string local_worktree_id = 6;
+  string remote_worktree_id = 7;
+  string remote_developer_id = 8;
+  string remote_agent_id = 9;
+  repeated LineRange overlapping_ranges = 10;
+  repeated string overlapping_symbol_hashes = 11;
+  string rule_id = 12;
+  string summary = 13;
+  uint64 detected_at_ms = 14;
+}
+
+// Client-to-hub state update message on StreamSync.
+message SyncDelta {
+  string repo_hash = 1;
+  string worktree_id = 2;
+  uint64 sequence = 3;
+  WorktreeState state = 4;
+  bool is_full_snapshot = 5;
+  bool remove_worktree = 6;
+  uint64 sent_at_ms = 7;
+}
+
+// Notification emitted when a worktree lease expires without renewal.
+message WorktreeExpired {
+  string repo_hash = 1;
+  string worktree_id = 2;
+  uint64 expired_at_ms = 3;
+}
+
+// Hub-to-client broadcast message on StreamSync.
+message HubBroadcast {
+  string repo_hash = 1;
+  uint64 cluster_version = 2;
+  oneof payload {
+    SyncDelta peer_delta = 3;
+    CollisionEvent collision = 4;
+    WorktreeExpired expired = 5;
+    HeartbeatAck heartbeat_ack = 6;
+  }
+  uint64 server_time_ms = 7;
+}
+
+message HeartbeatRequest {
+  string repo_hash = 1;
+  string worktree_id = 2;
+  uint32 lease_ttl_secs = 3;
+  uint64 client_time_ms = 4;
+}
+
+message HeartbeatAck {
+  string repo_hash = 1;
+  string worktree_id = 2;
+  uint64 lease_expires_at_ms = 3;
+  uint64 server_time_ms = 4;
+}
+
+message GetClusterStateRequest {
+  string repo_hash = 1;
+}
+
+message GetClusterStateResponse {
+  string repo_hash = 1;
+  uint64 cluster_version = 2;
+  repeated WorktreeState worktrees = 3;
+  repeated CollisionEvent active_collisions = 4;
+  uint64 server_time_ms = 5;
+}
+
+message HealthCheckRequest {
+  string service = 1;
+}
+
+message HealthCheckResponse {
+  enum ServingStatus {
+    SERVING_STATUS_UNKNOWN = 0;
+    SERVING_STATUS_SERVING = 1;
+    SERVING_STATUS_NOT_SERVING = 2;
+  }
+
+  ServingStatus status = 1;
+  string version = 2;
+  uint64 active_worktrees = 3;
+  uint64 uptime_secs = 4;
+}

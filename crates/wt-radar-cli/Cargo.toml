@@ -1,0 +1,16 @@
+[package]
+name = "wt-radar-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "CLI, daemon, TUI, and MCP server binary for wt-radar"
+
+[[bin]]
+name = "wt-radar"
+path = "src/main.rs"
+
+[dependencies]
+wt-radar-core = { workspace = true }

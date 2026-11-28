@@ -1,0 +1,13 @@
+[package]
+name = "wt-radar-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "Performance benchmarks for wt-radar"
+
+[dependencies]
+wt-radar-core = { workspace = true }

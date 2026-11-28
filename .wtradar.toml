@@ -1,0 +1,74 @@
+# wt-radar Policy-as-Code configuration
+# See crates/wt-radar-proto/src/policy.rs for the full schema.
+
+version = 1
+
+[severity]
+tier1_path = "info"
+tier2_hunk = "warn"
+tier3_ast_semantic = "warn"
+tier4_critical_asset = "block"
+hunk_proximity_lines = 5
+
+[critical_assets]
+enable_builtins = true
+
+[[critical_assets.protected_globs]]
+id = "proto-contracts"
+pattern = "crates/wt-radar-proto/proto/**/*.proto"
+severity = "block"
+reason = "Frozen wire protocol definitions require coordinated review across tracks."
+
+[[critical_assets.protected_globs]]
+id = "workspace-manifest"
+pattern = "Cargo.toml"
+severity = "warn"
+reason = "Root workspace dependencies affect all crates."
+
+[watcher]
+debounce_ms = 150
+max_burst_events = 256
+burst_window_ms = 1000
+ignore_globs = [
+    ".git/**",
+    "target/**",
+    "node_modules/**",
+    "dist/**",
+    "build/**",
+    ".wt-radar/**",
+    "*.swp",
+    ".DS_Store",
+]
+
+[resources]
+max_rss_mb = 30
+max_cpu_percent = 1.0
+max_tracked_files = 10000
+max_file_size_bytes = 1048576
+
+[hub]
+enabled = false
+lease_ttl_secs = 60
+heartbeat_interval_secs = 20
+reconnect_backoff_ms = 500
+max_reconnect_backoff_ms = 30000
+salt_env_var = "WT_RADAR_SALT"
+
+[hub.auth]
+oidc_token_env_var = "WT_RADAR_OIDC_TOKEN"
+
+[ast]
+enabled = true
+
+[ast.languages]
+rust = true
+typescript = true
+javascript = true
+python = true
+go = true
+java = true
+kotlin = true
+
+[hooks]
+block_on_severity = "block"
+allow_bypass_env = "WT_RADAR_BYPASS"

@@ -1,0 +1,12 @@
+[package]
+name = "wt-radar-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core collision detection engine, git worktree discovery, and AST analyzer for wt-radar"
+
+[dependencies]
+wt-radar-proto = { workspace = true }
