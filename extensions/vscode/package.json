@@ -1,0 +1,90 @@
+{
+  "name": "wt-radar",
+  "displayName": "wt-radar — Worktree Collision Radar",
+  "description": "Zero-code real-time Git worktree and AI agent collision alerts over the local wt-radar daemon IPC socket.",
+  "version": "1.0.0",
+  "publisher": "wt-radar",
+  "license": "Apache-2.0 OR MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wt-radar/wt-radar"
+  },
+  "keywords": [
+    "git",
+    "worktree",
+    "merge-conflict",
+    "collision",
+    "ai-agents",
+    "cursor",
+    "wt-radar"
+  ],
+  "categories": [
+    "SCM Providers",
+    "Linters",
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "wtRadar.refresh",
+        "title": "wt-radar: Refresh Worktree Status"
+      },
+      {
+        "command": "wtRadar.showCollisions",
+        "title": "wt-radar: Show Active Collisions"
+      },
+      {
+        "command": "wtRadar.reconnect",
+        "title": "wt-radar: Reconnect to Local Daemon"
+      }
+    ],
+    "configuration": {
+      "title": "wt-radar",
+      "properties": {
+        "wtRadar.socketPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional override path to the local wt-radar daemon Unix domain socket or Windows named pipe. Leave empty to use WT_RADAR_SOCKET or the platform default."
+        },
+        "wtRadar.minSeverity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warn",
+            "block"
+          ],
+          "enumDescriptions": [
+            "Show all collision notifications (info, warn, and block).",
+            "Show warning and blocking collisions only.",
+            "Show blocking collisions only."
+          ],
+          "default": "info",
+          "description": "Minimum collision severity to subscribe to and render in the editor."
+        },
+        "wtRadar.autoReconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically reconnect to the local wt-radar daemon using exponential backoff when the connection drops."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "package": "npx @vscode/vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.7.0"
+  }
+}
