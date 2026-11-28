@@ -484,12 +484,22 @@ fn read_disk_file_bounded(path: &Path, max_size: u64) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
+fn normalize_line_endings(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\r') {
+        std::borrow::Cow::Owned(text.replace("\r\n", "\n"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
 /// Compute 1-indexed line-range hunks in **base-file coordinates** using `similar`,
 /// so two worktrees editing the same region of a common merge-base overlap accurately
 /// even when earlier lines were inserted or deleted.
 pub fn compute_line_hunks(base: &str, current: &str) -> Vec<LineRange> {
-    let diff = TextDiff::from_lines(base, current);
-    let base_line_count = count_lines(base).max(1);
+    let base_norm = normalize_line_endings(base);
+    let current_norm = normalize_line_endings(current);
+    let diff = TextDiff::from_lines(base_norm.as_ref(), current_norm.as_ref());
+    let base_line_count = count_lines(base_norm.as_ref()).max(1);
     let mut ranges = Vec::new();
 
     for group in diff.grouped_ops(0) {
@@ -532,8 +542,10 @@ pub fn compute_line_hunks(base: &str, current: &str) -> Vec<LineRange> {
 /// Compute 1-indexed line-range hunks in **current-file coordinates** so Tree-sitter
 /// AST node line ranges (parsed from `current`) match modified regions accurately.
 fn compute_new_file_hunks(base: &str, current: &str) -> Vec<LineRange> {
-    let diff = TextDiff::from_lines(base, current);
-    let curr_line_count = count_lines(current).max(1);
+    let base_norm = normalize_line_endings(base);
+    let current_norm = normalize_line_endings(current);
+    let diff = TextDiff::from_lines(base_norm.as_ref(), current_norm.as_ref());
+    let curr_line_count = count_lines(current_norm.as_ref()).max(1);
     let mut ranges = Vec::new();
 
     for group in diff.grouped_ops(0) {
@@ -622,6 +634,22 @@ mod tests {
         // Even though wt_a inserted 2 lines at the top, its edit to original line 7
         // still maps to base line 7 and intersects wt_b's hunk!
         assert!(hunks_a
+            .iter()
+            .any(|a| hunks_b.iter().any(|b| a.overlaps(b))));
+    }
+
+    #[test]
+    fn compute_line_hunks_ignores_crlf_vs_lf_differences() {
+        let base_lf = "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n";
+        let wt_a_crlf = "l1\r\nl2_edited\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9\r\nl10\r\n";
+        let wt_b_crlf = "l1\r\nl2\r\nl3\r\nl4\r\nl5\r\nl6\r\nl7\r\nl8\r\nl9_edited\r\nl10\r\n";
+
+        let hunks_a = compute_line_hunks(base_lf, wt_a_crlf);
+        let hunks_b = compute_line_hunks(base_lf, wt_b_crlf);
+
+        assert_eq!(hunks_a, vec![LineRange::new(2, 2)]);
+        assert_eq!(hunks_b, vec![LineRange::new(9, 9)]);
+        assert!(!hunks_a
             .iter()
             .any(|a| hunks_b.iter().any(|b| a.overlaps(b))));
     }

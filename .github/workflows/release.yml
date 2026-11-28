@@ -172,9 +172,9 @@ jobs:
       - name: Generate CycloneDX SBOM from Cargo workspace
         run: |
           cargo cyclonedx --manifest-path crates/wt-radar-cli/Cargo.toml --format json --spec-version 1.5 --override-filename wt-radar
-          mv crates/wt-radar-cli/wt-radar.cdx.json "target/distrib/wt-radar-${{ needs.plan.outputs.tag }}.cdx.json"
+          mv crates/wt-radar-cli/wt-radar.json "target/distrib/wt-radar-${{ needs.plan.outputs.tag }}.cdx.json"
           cargo cyclonedx --manifest-path crates/wt-radar-hub/Cargo.toml --format json --spec-version 1.5 --override-filename wt-radar-hub
-          mv crates/wt-radar-hub/wt-radar-hub.cdx.json "target/distrib/wt-radar-hub-${{ needs.plan.outputs.tag }}.cdx.json"
+          mv crates/wt-radar-hub/wt-radar-hub.json "target/distrib/wt-radar-hub-${{ needs.plan.outputs.tag }}.cdx.json"
 
       - name: Generate repository SBOM via Anchore Syft
         uses: anchore/sbom-action@v0
