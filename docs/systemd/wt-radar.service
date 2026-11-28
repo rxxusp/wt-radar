@@ -17,14 +17,12 @@ Environment=RUST_LOG=wt_radar=info
 # EnvironmentFile=-%h/.config/wt-radar/env
 
 # Hardened resource ceilings matching .wtradar.toml defaults (< 30 MB RSS, < 1% CPU)
+# Compatible with unprivileged `systemd --user` managers (avoids mount-namespace directives
+# such as PrivateTmp/ProtectSystem/ProtectHome that require CAP_SYS_ADMIN and fail with 226/NAMESPACE).
 MemoryMax=64M
 MemoryHigh=32M
 CPUQuota=10%
 NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=%t
 
 [Install]
 WantedBy=default.target

@@ -290,6 +290,9 @@ jobs:
       - publish-containers
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    env:
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -309,16 +312,14 @@ jobs:
           files: target/distrib/*
 
       - name: Publish Winget package manifest (when WINGET_GITHUB_TOKEN is configured)
-        if: ${{ secrets.WINGET_GITHUB_TOKEN != '' }}
+        if: env.WINGET_GITHUB_TOKEN != ''
         uses: vedantmgoyal9/winget-releaser@main
         with:
           identifier: wt-radar.wt-radar
-          token: ${{ secrets.WINGET_GITHUB_TOKEN }}
+          token: ${{ env.WINGET_GITHUB_TOKEN }}
 
       - name: Publish crates to crates.io (when CARGO_REGISTRY_TOKEN is configured)
-        if: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        if: env.CARGO_REGISTRY_TOKEN != ''
         run: |
           cargo publish -p wt-radar-proto --locked
           sleep 20

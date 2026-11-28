@@ -57,7 +57,7 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 allow = []
 deny = [
-    # Enforce pure-Rust gitoxide (gix) rather than C libgit2 in production crates.
+    # Enforce pure-Rust rustls rather than system OpenSSL C bindings.
     { crate = "openssl-sys", reason = "Prefer rustls for hermetic cross-compilation and minimal distroless images." },
 ]
 skip = []
