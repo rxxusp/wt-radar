@@ -433,9 +433,9 @@ async fn unix_socket_ipc_handles_ping_status_check_and_live_subscribe() {
         other => panic!("expected Status, got {other:?}"),
     }
 
-    // 3. CheckFile -> FileCheckResult
+    // 3. CheckFile -> FileCheckResult (including when caller is remote_worktree_id!)
     match client
-        .check_file("Cargo.lock".into(), None, None)
+        .check_file("Cargo.lock".into(), None, Some("wt-agent-b".into()))
         .await
         .unwrap()
     {
@@ -450,6 +450,7 @@ async fn unix_socket_ipc_handles_ping_status_check_and_live_subscribe() {
             assert!(is_critical_asset);
             assert_eq!(highest_severity, Some(Severity::Block));
             assert_eq!(collisions.len(), 1);
+            assert_eq!(collisions[0].remote_worktree_id, "wt-agent-b");
         }
         other => panic!("expected FileCheckResult, got {other:?}"),
     }

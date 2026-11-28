@@ -495,7 +495,7 @@ async fn process_request(raw_line: &str, state: &Arc<DaemonState>) -> (IpcRespon
                 Ok(mut collisions) => {
                     if let Some(ref wt_id) = worktree_id {
                         collisions.retain(|c| {
-                            c.local_worktree_id == *wt_id || c.remote_worktree_id != *wt_id
+                            !(c.local_worktree_id == *wt_id && c.remote_worktree_id == *wt_id)
                         });
                     }
                     let highest_severity = collisions.iter().map(|c| c.severity).max();

@@ -265,8 +265,23 @@ impl HubClient {
         daemon_state.set_hub_connected(true);
         info!(endpoint = %self.config.endpoint, "connected to wt-radar-hub StreamSync");
 
-        // Send initial full snapshots for all current local worktrees.
-        let initial_wts = daemon_state.snapshot.read().await.worktrees.clone();
+        // Send initial full snapshots for local worktrees only (never re-upload remote peers).
+        let remote_ids: std::collections::HashSet<String> = daemon_state
+            .remote_peers
+            .read()
+            .await
+            .iter()
+            .map(|p| p.worktree_id.clone())
+            .collect();
+        let initial_wts: Vec<WorktreeState> = daemon_state
+            .snapshot
+            .read()
+            .await
+            .worktrees
+            .iter()
+            .filter(|w| !remote_ids.contains(&w.worktree_id))
+            .cloned()
+            .collect();
         let mut local_ids: Vec<(String, String)> = Vec::new();
         for wt in initial_wts {
             local_ids.push((wt.repo_hash.clone(), wt.worktree_id.clone()));

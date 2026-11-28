@@ -73,7 +73,19 @@ pub async fn run_watch(args: WatchArgs) -> Result<()> {
                         Ok(snap) => {
                             record_metrics(&snap, scan_state.hub_connected.load(Ordering::Relaxed));
                             if let Some(ref tx) = hub_updates_tx {
-                                let _ = tx.try_send(snap.worktrees);
+                                let remote_ids: std::collections::HashSet<String> = scan_state
+                                    .remote_peers
+                                    .read()
+                                    .await
+                                    .iter()
+                                    .map(|p| p.worktree_id.clone())
+                                    .collect();
+                                let local_only: Vec<WorktreeState> = snap
+                                    .worktrees
+                                    .into_iter()
+                                    .filter(|w| !remote_ids.contains(&w.worktree_id))
+                                    .collect();
+                                let _ = tx.try_send(local_only);
                             }
                         }
                         Err(err) => {

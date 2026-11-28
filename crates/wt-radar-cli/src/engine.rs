@@ -299,6 +299,9 @@ impl EngineBackend for LocalFallbackEngine {
                 .unwrap_or_else(|| "local".to_string());
 
             for wt in &snapshot.worktrees {
+                if snapshot.worktrees.len() > 1 && wt.worktree_id == local_wt_id {
+                    continue;
+                }
                 for change in &wt.changes {
                     let path_matches = change.path_hash == target_hash
                         || change
