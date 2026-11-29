@@ -28,7 +28,7 @@ allow-dirty = ["ci"]
 unix-archive = ".tar.xz"
 windows-archive = ".zip"
 checksum = "sha256"
-include = ["LICENSE-APACHE", "LICENSE-MIT", "README.md", ".wtradar.toml"]
+include = ["LICENSE", "NOTICE", "README.md", ".wtradar.toml"]
 
 [dist.github-custom-runners]
 aarch64-apple-darwin = "macos-15"

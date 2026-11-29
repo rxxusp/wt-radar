@@ -16,6 +16,7 @@ yarn-error.log*
 # Java / Kotlin / JetBrains plugin
 .gradle/
 .intellijPlatform/
+.kotlin/
 build/
 .idea/
 *.iml
@@ -30,6 +31,7 @@ build/
 
 # OS & editor artifacts
 .DS_Store
+.vscode/
 Thumbs.db
 *.swp
 *.swo

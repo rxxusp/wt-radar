@@ -4,7 +4,8 @@
   "description": "Zero-code real-time Git worktree and AI agent collision alerts over the local wt-radar daemon IPC socket.",
   "version": "1.0.0",
   "publisher": "wt-radar",
-  "license": "Apache-2.0 OR MIT",
+  "author": "Graham Richards",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/rxxusp/wt-radar"

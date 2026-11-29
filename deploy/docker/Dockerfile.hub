@@ -43,10 +43,11 @@ FROM gcr.io/distroless/cc-debian12:${DISTROLESS_TAG} AS runtime
 LABEL org.opencontainers.image.title="wt-radar-hub" \
       org.opencontainers.image.description="Zero-code real-time Git worktree collision coordination hub" \
       org.opencontainers.image.version="1.0.0" \
-      org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/rxxusp/wt-radar" \
       org.opencontainers.image.documentation="https://github.com/rxxusp/wt-radar/blob/main/docs/deployment.md" \
-      org.opencontainers.image.vendor="wt-radar"
+      org.opencontainers.image.authors="Graham Richards" \
+      org.opencontainers.image.vendor="Graham Richards"
 
 COPY --from=builder /src/target/release/wt-radar-hub /usr/local/bin/wt-radar-hub
 COPY --from=builder --chown=65532:65532 /var/lib/wt-radar /var/lib/wt-radar

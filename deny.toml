@@ -1,5 +1,5 @@
 # cargo-deny supply chain policy for wt-radar
-# Enforces Apache-2.0 / MIT compatible dependency licenses, bans vulnerable or
+# Enforces Apache-2.0 compatible dependency licenses, bans vulnerable or
 # unmaintained crates, and locks dependency sources to crates.io.
 
 [graph]

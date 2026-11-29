@@ -42,10 +42,11 @@ FROM gcr.io/distroless/cc-debian12:${DISTROLESS_TAG} AS runtime
 LABEL org.opencontainers.image.title="wt-radar" \
       org.opencontainers.image.description="Real-time Git worktree & AI coding agent collision radar CLI/daemon" \
       org.opencontainers.image.version="1.0.0" \
-      org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/rxxusp/wt-radar" \
       org.opencontainers.image.documentation="https://github.com/rxxusp/wt-radar/blob/main/README.md" \
-      org.opencontainers.image.vendor="wt-radar"
+      org.opencontainers.image.authors="Graham Richards" \
+      org.opencontainers.image.vendor="Graham Richards"
 
 COPY --from=builder /src/target/release/wt-radar /usr/local/bin/wt-radar
 COPY --from=builder --chown=65532:65532 /workspace /workspace

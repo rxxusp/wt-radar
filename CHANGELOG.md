@@ -4,6 +4,11 @@ All notable changes to **wt-radar** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Switched project license to **Apache-2.0** with root [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) attribution for Graham Richards.
+
 ## [1.0.0] - 2026-11-28
 
 First General Availability (GA) release of **wt-radar** — real-time, zero-code Git worktree collision detection for parallel AI coding agents and engineering teams.

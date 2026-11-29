@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/rxxusp/wt-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/rxxusp/wt-radar/actions/workflows/ci.yml)
 [![Security](https://github.com/rxxusp/wt-radar/actions/workflows/security.yml/badge.svg)](https://github.com/rxxusp/wt-radar/actions/workflows/security.yml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-APACHE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v1.0.0-brightgreen.svg)](CHANGELOG.md)
 
 `wt-radar` is a lightweight, open-source Rust daemon, CLI, TUI, Native MCP Server, and optional zero-code coordination Hub (`wt-radar-hub`) that monitors all linked Git worktrees locally and across your engineering team in real time.
@@ -291,11 +291,12 @@ Gate pull requests and upload SARIF 2.1.0 collision alerts directly to GitHub Co
 
 ---
 
+## Author
+
+Created by **Graham Richards** ([GitHub](https://github.com/rxxusp) · [X @rxxusp](https://x.com/rxxusp)).
+
 ## License
 
-Dual-licensed under either of:
+Licensed under the **Apache License, Version 2.0** ([`LICENSE`](LICENSE)). See [`NOTICE`](NOTICE) for attribution notices.
 
-- **Apache License, Version 2.0** ([`LICENSE-APACHE`](LICENSE-APACHE))
-- **MIT License** ([`LICENSE-MIT`](LICENSE-MIT))
-
-at your option.
+Copyright 2026 Graham Richards.

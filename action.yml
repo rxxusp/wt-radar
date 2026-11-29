@@ -1,6 +1,6 @@
 name: "wt-radar Conflict Risk Check"
 description: "Run wt-radar pre-merge collision risk checks, emit SARIF 2.1.0 for GitHub Code Scanning, and post a concise PR collision summary."
-author: "wt-radar contributors"
+author: "Graham Richards"
 
 branding:
   icon: "radio"

@@ -52,7 +52,7 @@ All pull requests must preserve these core guarantees:
 1. **Zero-Code Privacy Invariant**: Never transmit raw source code, plaintext file paths, branch names, or unhashed symbol names over `HubSyncService` gRPC or hub logs/webhooks. All wire conversions in `wt-radar-proto` must strip `local_*` fields.
 2. **Pure-Rust Git Inspection**: `wt-radar-core` uses `gix` (gitoxide). Do not shell out to the `git` CLI or introduce `libgit2` C dependencies in core hot paths.
 3. **Resource Ceilings**: Keep steady-state daemon memory `< 30 MB` RSS, CPU `< 1%`, and incremental checks `< 50 ms` on 100k-file monorepos.
-4. **License & Supply Chain Hygiene**: Dependencies must pass `cargo deny check all` (`deny.toml`) and `cargo audit` under Apache-2.0 / MIT compatible licenses.
+4. **License & Supply Chain Hygiene**: Dependencies must pass `cargo deny check all` (`deny.toml`) and `cargo audit` under Apache-2.0 compatible licenses.
 5. **Dogfooding**: Run `wt-radar watch` when developing across parallel worktrees!
 
 ## Commit Style & Pull Requests
@@ -63,4 +63,4 @@ All pull requests must preserve these core guarantees:
 
 ## Licensing
 
-By contributing to `wt-radar`, you agree that your contributions will be dual-licensed under **Apache-2.0** and **MIT** (see [`LICENSE-APACHE`](LICENSE-APACHE) and [`LICENSE-MIT`](LICENSE-MIT)).
+By contributing to `wt-radar`, you agree that your contributions will be licensed under the **Apache License, Version 2.0** (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).

@@ -55,7 +55,7 @@ intellijPlatform {
         }
 
         vendor {
-            name = "wt-radar"
+            name = "Graham Richards"
             url = "https://github.com/rxxusp/wt-radar"
         }
     }
