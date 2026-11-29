@@ -9,6 +9,13 @@
 
 `wt-radar` is a lightweight, open-source Rust daemon, CLI, TUI, Native MCP Server, and optional zero-code coordination Hub (`wt-radar-hub`) that monitors all linked Git worktrees locally and across your engineering team in real time.
 
+**What exactly is scanned?** For every linked worktree, `wt-radar` compares two things against the merge-base with `main`:
+
+1. **Live, uncommitted working-tree changes on disk** — unstaged edits, staged (index) changes, and untracked files that are not ignored by `.gitignore`. Nothing has to be committed, pushed, or even staged for a collision to show up.
+2. **Committed branch divergence** — commits on the worktree's branch that are not yet on `main`.
+
+So two agents editing the same function in two worktrees collide the moment both files are saved, long before either side runs `git commit`.
+
 ---
 
 ## 10-Second MCP Collision Demo
@@ -75,6 +82,7 @@ wt-radar init              # creates .wtradar.toml
 wt-radar status            # 4-tier collision scan across all linked worktrees
 wt-radar watch             # start background daemon + local IPC socket
 wt-radar tui               # open live interactive dashboard
+wt-radar hook install      # opt-in: block commits on BLOCK-level collisions
 ```
 
 ---
@@ -136,6 +144,22 @@ Every edit across local linked worktrees—or synced remote worktrees—is evalu
 | **Tier 2** | `tier2_hunk` | `warn` | Overlapping or nearby diff line hunks (`hunk_proximity_lines = 5` by default) computed against merge-base. |
 | **Tier 3** | `tier3_ast_semantic` | `warn` | Tree-sitter AST collisions across TypeScript, JavaScript, Python, Rust, Go, Java, and C++—detecting when Worktree A alters a function/class/struct/interface signature or export that Worktree B is editing or calling. |
 | **Tier 4** | `tier4_critical_asset` | `block` | Concurrent mutations to high-blast-radius assets: 26 built-in rules for lockfiles (`Cargo.lock`, `package-lock.json`, `pnpm-lock.yaml`, `uv.lock`, `go.sum`, etc.), DB migrations (`**/migrations/**`, Prisma, Alembic), IaC (`*.tf`, Helm, K8s, Dockerfiles), wire schemas (`*.proto`, OpenAPI, GraphQL), plus custom `[[critical_assets.protected_globs]]`. |
+
+### Beyond `git merge-tree --write-tree`
+
+`git merge-tree --write-tree` is excellent at answering *"will these two **commits** produce a textual merge conflict?"*. `wt-radar` answers a different, earlier question: *"are these two in-flight worktrees about to step on each other?"*
+
+| Scenario | `git merge-tree --write-tree` | `wt-radar` |
+| :--- | :---: | :---: |
+| Overlapping line edits between two **committed** branches | ✅ textual conflict | ✅ Tier 2 hunk overlap |
+| Dirty, **uncommitted** edits (unstaged, staged, untracked) in other worktrees | ❌ needs commits/trees | ✅ scanned live from disk |
+| Worktree A changes a function **signature**, worktree B adds a **caller/import** of it in a *different file* | ❌ merges cleanly, breaks the build | ✅ Tier 3 cross-file AST collision |
+| Same file, **non-overlapping** hunks inside the **same function/class** | ❌ merges cleanly | ✅ Tier 3 same-symbol collision |
+| Nearby-but-not-overlapping hunks (`hunk_proximity_lines`) | ❌ | ✅ Tier 2 proximity warning |
+| Both sides touch lockfiles, migrations, IaC, or wire schemas | ⚠️ only if lines conflict | ✅ Tier 4 `block`, regardless of lines |
+| Teammates' worktrees on **other machines** | ❌ needs fetched refs | ✅ zero-code BLAKE3-hashed Hub sync (no source, paths, or names leave the machine) |
+
+> **Honest trade-off — Tree-sitter vs LSP/SCIP.** Tier 3 uses embedded Tree-sitter grammars: it is syntactic, needs zero setup, runs in milliseconds, and works on half-written code that doesn't compile. Cross-file matches are keyed on (hashed) symbol *names*, not resolved types, so it can over-report when unrelated modules share a function name and can miss calls through aliases, re-exports, traits/interfaces, or dynamic dispatch. A full LSP or SCIP index would be more precise but requires a language server or build per worktree, which conflicts with the `< 30 MB` / `< 50 ms` budgets. Treat Tier 3 as a fast early warning (`warn` by default), not as a type checker.
 
 ---
 
@@ -263,6 +287,33 @@ Both extensions connect directly to the local `wt-radar watch` daemon over NDJSO
 
 - **VS Code & Cursor** ([`extensions/vscode/`](extensions/vscode/)): inline gutter badges (`info`/`warn`/`block`), hover tooltips with colliding worktree/agent/lines, Problems panel diagnostics, and clickable `wt:N ⚡C` status bar QuickPick.
 - **JetBrains IDEs** ([`extensions/jetbrains/`](extensions/jetbrains/)): IntelliJ IDEA, RustRover, WebStorm, GoLand, and PyCharm (2024.2+) Kotlin plugin with line markers, status bar widget, and settings configurable.
+
+---
+
+## Commit-Time Enforcement (opt-in `pre-commit` hook)
+
+`wt-radar status --fail-on <info|warn|block>` exits with code `2` when any collision meets or exceeds the threshold, which makes it a drop-in commit gate. `wt-radar hook` manages that gate for you:
+
+```bash
+wt-radar hook install                    # adds a managed block to the shared pre-commit hook (--fail-on block)
+wt-radar hook install --fail-on warn --force   # change the threshold of an existing install
+wt-radar hook status [--json]            # installed?, resolved hook path, configured fail_on
+wt-radar hook uninstall                  # removes only the wt-radar block
+
+WT_RADAR_SKIP_HOOK=1 git commit -m "..."  # bypass once (or: git commit --no-verify)
+```
+
+- **Shared across worktrees.** The hook path is resolved in pure Rust via `gix`: `core.hooksPath` is honored when configured (relative values resolve against the main worktree root), otherwise `<common .git dir>/hooks/pre-commit` is used — so installing from *any* linked worktree protects all of them.
+- **Plays nicely with existing hooks.** `wt-radar` only owns the block between `# BEGIN wt-radar pre-commit hook` and `# END wt-radar pre-commit hook`. Existing hook content is preserved on install and left intact on uninstall; the file is deleted only if nothing else remains. Re-running `install` is idempotent; `--force` replaces the block.
+- The installed block is plain POSIX `sh`:
+
+  ```sh
+  # BEGIN wt-radar pre-commit hook
+  if [ "${WT_RADAR_SKIP_HOOK:-0}" != "1" ]; then
+    wt-radar status --fail-on block || exit $?
+  fi
+  # END wt-radar pre-commit hook
+  ```
 
 ---
 

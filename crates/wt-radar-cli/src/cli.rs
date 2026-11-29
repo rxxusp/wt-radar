@@ -39,6 +39,8 @@ pub enum Command {
     Mcp(McpArgs),
     /// Generate a starter `.wtradar.toml` Policy-as-Code configuration file.
     Init(InitArgs),
+    /// Manage the opt-in Git `pre-commit` hook that runs `wt-radar status --fail-on <severity>`.
+    Hook(HookArgs),
 }
 
 /// Output format for `wt-radar status`.
@@ -79,6 +81,33 @@ impl From<CliSeverity> for Severity {
             CliSeverity::Warn => Severity::Warn,
             CliSeverity::Block => Severity::Block,
         }
+    }
+}
+
+impl CliSeverity {
+    /// Lowercase CLI spelling (`info`, `warn`, or `block`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CliSeverity::Info => "info",
+            CliSeverity::Warn => "warn",
+            CliSeverity::Block => "block",
+        }
+    }
+
+    /// Parse the lowercase CLI spelling (case-insensitive).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "info" => Some(CliSeverity::Info),
+            "warn" => Some(CliSeverity::Warn),
+            "block" => Some(CliSeverity::Block),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for CliSeverity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -229,4 +258,54 @@ pub struct InitArgs {
     /// Overwrite an existing `.wtradar.toml` file.
     #[arg(long)]
     pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct HookArgs {
+    #[command(subcommand)]
+    pub command: HookCommand,
+}
+
+/// `wt-radar hook` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum HookCommand {
+    /// Install (or append) the managed wt-radar block into the shared Git `pre-commit` hook.
+    Install(HookInstallArgs),
+    /// Remove only the managed wt-radar block from the Git `pre-commit` hook.
+    Uninstall(HookPathArgs),
+    /// Report whether the managed hook is installed, where, and its `--fail-on` severity.
+    Status(HookStatusArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct HookPathArgs {
+    /// Repository or worktree path (defaults to current working directory).
+    #[arg(long)]
+    pub path: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct HookInstallArgs {
+    /// Repository or worktree path (defaults to current working directory).
+    #[arg(long)]
+    pub path: Option<PathBuf>,
+
+    /// Block the commit when any collision meets or exceeds this severity.
+    #[arg(long = "fail-on", value_enum, default_value_t = CliSeverity::Block)]
+    pub fail_on: CliSeverity,
+
+    /// Replace an existing managed wt-radar block (e.g. to change `--fail-on`).
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct HookStatusArgs {
+    /// Repository or worktree path (defaults to current working directory).
+    #[arg(long)]
+    pub path: Option<PathBuf>,
+
+    /// Output structured JSON instead of human-readable text.
+    #[arg(long)]
+    pub json: bool,
 }

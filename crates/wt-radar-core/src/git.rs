@@ -56,6 +56,56 @@ pub fn discover_repo_context(path: &Path) -> Result<RepoContext> {
     })
 }
 
+/// Resolved Git hooks directory for a repository (shared across all linked worktrees).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HooksDirLocation {
+    /// Absolute hooks directory where `pre-commit` and friends live.
+    pub hooks_dir: PathBuf,
+    /// `true` when the directory came from Git config `core.hooksPath`.
+    pub from_core_hooks_path: bool,
+    /// Root directory of the main worktree (or common dir for bare repositories).
+    pub main_root: PathBuf,
+}
+
+/// Resolve the Git hooks directory for the repository enclosing `path` in pure Rust (`gix`).
+///
+/// Honors `core.hooksPath` when configured (relative values are resolved against the main
+/// worktree root), otherwise falls back to `<common-dir>/hooks` so that invoking this from any
+/// linked worktree targets the single shared hooks directory used by Git.
+pub fn resolve_hooks_dir(path: &Path) -> Result<HooksDirLocation> {
+    let repo = gix::discover(path).map_err(|err| CoreError::Git(err.to_string()))?;
+    let main_repo = repo
+        .main_repo()
+        .map_err(|err| CoreError::Git(err.to_string()))?;
+
+    let common_dir = main_repo.common_dir().to_path_buf();
+    let common_dir = std::fs::canonicalize(&common_dir).unwrap_or(common_dir);
+    let main_root_raw = main_repo
+        .workdir()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| common_dir.clone());
+    let main_root = std::fs::canonicalize(&main_root_raw).unwrap_or(main_root_raw);
+
+    // Read from the discovered repo so worktree-scoped config (`config.worktree`) is honored too.
+    let configured = repo
+        .config_snapshot()
+        .trusted_path("core.hooksPath")
+        .map_err(|err| CoreError::Git(format!("invalid core.hooksPath: {err}")))?
+        .filter(|p| !p.as_os_str().is_empty());
+
+    let (hooks_dir, from_core_hooks_path) = match configured {
+        Some(p) if p.is_absolute() => (p, true),
+        Some(p) => (main_root.join(p), true),
+        None => (common_dir.join("hooks"), false),
+    };
+
+    Ok(HooksDirLocation {
+        hooks_dir,
+        from_core_hooks_path,
+        main_root,
+    })
+}
+
 /// Determine a canonical repository identifier: prefer the `origin` remote URL so
 /// clones across developer machines share the same `repo_hash` when paired with a
 /// shared salt, falling back to the canonical common `.git` path for local-only repos.

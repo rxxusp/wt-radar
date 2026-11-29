@@ -182,6 +182,32 @@ Controls Git pre-commit/pre-push hooks and CI fail-on gating.
 | `block_on_severity` | `Severity` | `"block"` | Minimum severity (`"info"`, `"warn"`, `"block"`) that causes hooks/gates to exit non-zero. |
 | `allow_bypass_env` | `string` | `"WT_RADAR_BYPASS"` | Setting this env var to a truthy value (`1`/`true`) bypasses local hook blocking for emergencies. |
 
+> **Note**: the `[hooks]` keys are parsed and validated but are **not yet consumed** by `wt-radar hook`. The managed `pre-commit` hook bakes its threshold in at install time (`wt-radar hook install --fail-on <severity>`) and is bypassed with `WT_RADAR_SKIP_HOOK=1`, as described below.
+
+### Commit-time enforcement with `wt-radar hook`
+
+`wt-radar status --fail-on <info|warn|block>` exits `2` when any collision meets or exceeds the given severity (and `0` otherwise), so it can gate commits, pushes, or CI jobs directly. The opt-in hook manager wires it into Git for you:
+
+| Command | Effect |
+| :--- | :--- |
+| `wt-radar hook install [--path <dir>] [--fail-on info\|warn\|block] [--force]` | Creates `pre-commit` (`#!/bin/sh`, mode `0755` on Unix) or appends a managed block to an existing hook. Default `--fail-on block`. Idempotent; `--force` replaces the managed block (e.g. `block` → `warn`). |
+| `wt-radar hook uninstall [--path <dir>]` | Removes only the managed block. Deletes `pre-commit` only if nothing but blank lines / a bare shebang remains; otherwise your hook is written back intact. |
+| `wt-radar hook status [--path <dir>] [--json]` | Reports `installed`, the resolved `hook_path` / `hooks_dir`, whether `core_hooks_path` is in effect, and the configured `fail_on`. |
+
+Hook location (pure-Rust `gix`, no `git` subprocess): Git config `core.hooksPath` if set (relative paths resolve against the main worktree root), otherwise `<common .git dir>/hooks` — the single directory Git uses for **all** linked worktrees.
+
+Managed block written to `pre-commit`:
+
+```sh
+# BEGIN wt-radar pre-commit hook
+if [ "${WT_RADAR_SKIP_HOOK:-0}" != "1" ]; then
+  wt-radar status --fail-on block || exit $?
+fi
+# END wt-radar pre-commit hook
+```
+
+Bypass a single commit with `WT_RADAR_SKIP_HOOK=1 git commit ...` (or Git's own `git commit --no-verify`).
+
 ---
 
 ## Validation Rules Summary

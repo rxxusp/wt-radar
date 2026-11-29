@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Opt-in Git `pre-commit` hook manager: `wt-radar hook install [--fail-on info|warn|block] [--force]`, `wt-radar hook uninstall`, and `wt-radar hook status [--json]`. Resolves the shared hooks directory in pure Rust via `gix` (honoring `core.hooksPath`), manages only a delimited `# BEGIN/END wt-radar pre-commit hook` block, preserves existing user hooks, and supports a one-off `WT_RADAR_SKIP_HOOK=1` bypass.
+- `wt_radar_core::resolve_hooks_dir` / `HooksDirLocation`.
+
+### Documentation
+- README now states explicitly that live uncommitted working-tree changes (unstaged, staged, untracked non-ignored) plus committed branch divergence are scanned, adds a "Beyond `git merge-tree --write-tree`" comparison with an honest Tree-sitter vs LSP/SCIP trade-off, and documents commit-time enforcement (`wt-radar hook`, `wt-radar status --fail-on block`).
+
 ### Changed
 - Switched project license to **Apache-2.0** with root [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) attribution for Graham Richards.
 

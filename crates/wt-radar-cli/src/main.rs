@@ -13,6 +13,7 @@ use wt_radar_cli::cli::{
 };
 use wt_radar_cli::daemon::run_watch;
 use wt_radar_cli::engine::{open_default_engine, ScanSnapshot};
+use wt_radar_cli::hook::run_hook_command;
 use wt_radar_cli::hub_client::{HubClient, HubClientConfig};
 use wt_radar_cli::ipc_server::IpcClient;
 use wt_radar_cli::mcp::{run_mcp, McpServerState};
@@ -75,6 +76,7 @@ async fn dispatch(command: Command) -> Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Init(args) => cmd_init(args),
+        Command::Hook(args) => run_hook_command(args.command),
     }
 }
 

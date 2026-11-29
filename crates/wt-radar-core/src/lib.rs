@@ -17,7 +17,10 @@ pub use ast::{AstAnalyzer, AstLanguage, CROSS_FILE_SYMBOL_SCOPE};
 pub use detector::FourTierDetector;
 pub use engine::{RadarEngine, ScanReport};
 pub use error::{CoreError, Result};
-pub use git::{compute_line_hunks, discover_repo_context, scan_all_worktrees, RepoContext};
+pub use git::{
+    compute_line_hunks, discover_repo_context, resolve_hooks_dir, scan_all_worktrees,
+    HooksDirLocation, RepoContext,
+};
 pub use policy::{build_hasher, load_policy, resolve_salt, POLICY_FILE_NAME};
 pub use resources::{current_rss_bytes, ResourceGuard, ResourceSnapshot};
 pub use watcher::{AdaptiveDebouncer, DebouncedBatch, NativeFsWatcher};
